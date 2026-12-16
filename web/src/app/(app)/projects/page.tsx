@@ -6,6 +6,7 @@ import { ProjectRowActions } from "@/components/entity-row-actions";
 import { FilterBar } from "@/components/filter-bar";
 import { PageHeader } from "@/components/page-header";
 import { ProjectListRow } from "@/components/rows";
+import { chainConfig } from "@/lib/chain/client";
 import { PROJECT_STATUS } from "@/lib/constants";
 import { ICON } from "@/lib/icons";
 import { parseFilters, type SearchParams } from "@/lib/filters";
@@ -15,6 +16,8 @@ import { NETWORK_LABELS } from "@/lib/stellar";
 export const metadata: Metadata = { title: "Projects" };
 
 const ANCHORING = Boolean(process.env.NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID);
+/** Whether it also has a v2 contract, for projects with several approvers. */
+const TEAM_APPROVALS = chainConfig(2) !== null;
 
 export default async function ProjectsPage({
   searchParams,
@@ -29,7 +32,7 @@ export default async function ProjectsPage({
       <PageHeader
         title="Projects"
         info="Every build, with its milestones, deployment state and on-chain proof."
-        actions={<CreateProjectDialog anchoring={ANCHORING} />}
+        actions={<CreateProjectDialog anchoring={ANCHORING} teamApprovals={TEAM_APPROVALS} />}
       />
 
       <FilterBar
@@ -66,7 +69,7 @@ export default async function ProjectsPage({
           icon: ICON.project,
           title: "No projects yet",
           description: "Tasks, milestones and the proof trail for a grant reviewer.",
-          action: <CreateProjectDialog label="Create your first project" anchoring={ANCHORING} />,
+          action: <CreateProjectDialog label="Create your first project" anchoring={ANCHORING} teamApprovals={TEAM_APPROVALS} />,
         }}
       >
         {page.rows.map((project) => (

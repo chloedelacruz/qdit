@@ -17,7 +17,8 @@ import {
   proofHashBytes,
   type MilestoneDigestInput,
 } from "@/lib/milestone-hash";
-import { MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/lib/constants";
+import type { V2Role } from "@/lib/chain/v2";
+import { DOQTRI_NEEDS_V1, MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/lib/constants";
 import { isWalletAddress } from "@/lib/stellar";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { createProjectWithId, type ActionState } from "@/lib/actions";
@@ -116,8 +117,34 @@ async function digestInput(milestoneId: string): Promise<MilestoneDigestInput | 
 /* Project registration                                                       */
 /* -------------------------------------------------------------------------- */
 
+/** The threshold a v2 project starts with. Raising it needs approvers on the roster first. */
+const FIRST_THRESHOLD = 1;
+
+/** The call that registers `projectId` on each contract. The signer becomes the owner. */
+function registrationCall(
+  version: ChainVersion,
+  projectId: string,
+  signer: string,
+): { method: ChainMethod; args: Record<string, unknown> } {
+  return version === 2
+    ? { method: "create_project", args: { project_id: projectId, owner: signer, threshold: FIRST_THRESHOLD } }
+    : { method: "create_project_ref", args: { project_id: projectId, owner: signer } };
+}
+
+/** What a confirmed registration leaves on the project's row. */
+function registrationRow(config: ChainConfig, signer: string, txHash: string) {
+  return {
+    chain_version: config.version ?? (1 as const),
+    chain_contract_id: config.contractId,
+    chain_network: config.network,
+    chain_owner_address: signer,
+    chain_registered_tx: txHash,
+    chain_registered_at: new Date().toISOString(),
+  };
+}
+
 /**
- * Build the `create_project_ref` transaction.
+ * Build the `create_project_ref` transaction, or `create_project` on v2.
  *
  * A project must exist on chain before any of its milestones can be anchored;
  * `submit_milestone_proof` returns `ProjectNotFound` otherwise. This is a
@@ -128,8 +155,9 @@ async function digestInput(milestoneId: string): Promise<MilestoneDigestInput | 
 export async function prepareProjectRegistration(
   projectId: string,
   signer: string,
+  version: ChainVersion = 1,
 ): Promise<Prepared> {
-  const config = chainConfig();
+  const config = chainConfig(version);
   if (!config) return { ok: false, error: notConfigured() };
   if (!isWalletAddress(signer)) {
     return { ok: false, error: "That is not a Stellar account address." };
@@ -156,14 +184,17 @@ export async function prepareProjectRegistration(
   if (project.chain_contract_id) {
     return { ok: false, error: "This project is already registered on chain." };
   }
+  if (version === 2) {
+    const { count, error } = await supabase
+      .from("project_doc_links")
+      .select("id", { count: "exact", head: true })
+      .eq("project_id", projectId);
+    if (error) return { ok: false, error: error.message };
+    if (count) return { ok: false, error: DOQTRI_NEEDS_V1 };
+  }
 
   try {
-    const built = await buildUnsigned({
-      config,
-      signer,
-      method: "create_project_ref",
-      args: { project_id: projectId, owner: signer },
-    });
+    const built = await buildUnsigned({ config, signer, ...registrationCall(version, projectId, signer) });
     return {
       ok: true,
       data: {
@@ -182,15 +213,22 @@ export async function prepareProjectRegistration(
 export async function submitProjectRegistration(
   projectId: string,
   signedXdr: string,
+  version: ChainVersion = 1,
 ): Promise<ActionState> {
-  const config = chainConfig();
+  const config = chainConfig(version);
   if (!config) return { error: notConfigured() };
 
   const user = await getUser();
   if (!user) return { error: "Your session expired. Sign in again." };
 
   try {
-    const result = await submitSigned(signedXdr, config, "create_project_ref");
+    if (version === 2) {
+      const { source, args } = signedInvocation(signedXdr, config, "create_project");
+      if (args[0] !== projectId || args[1] !== source || args[2] !== FIRST_THRESHOLD) {
+        return { error: "That signature is for a different registration." };
+      }
+    }
+    const result = await submitSigned(signedXdr, config, registrationCall(version, projectId, "").method);
 
     if (result.status === "pending") {
       // Submitted but not yet confirmed. Registration is all-or-nothing on the
@@ -204,13 +242,7 @@ export async function submitProjectRegistration(
     const supabase = await createClient();
     const { error } = await supabase
       .from("projects")
-      .update({
-        chain_contract_id: config.contractId,
-        chain_network: config.network,
-        chain_owner_address: result.signer,
-        chain_registered_tx: result.txHash,
-        chain_registered_at: new Date().toISOString(),
-      })
+      .update(registrationRow(config, result.signer, result.txHash))
       .eq("id", projectId);
 
     if (error) return { error: error.message };
@@ -238,8 +270,11 @@ export async function submitProjectRegistration(
  * its owner by construction. The insert policy enforces that when the row is
  * written.
  */
-export async function prepareNewProjectRegistration(signer: string): Promise<Prepared> {
-  const config = chainConfig();
+export async function prepareNewProjectRegistration(
+  signer: string,
+  version: ChainVersion = 1,
+): Promise<Prepared> {
+  const config = chainConfig(version);
   if (!config) return { ok: false, error: notConfigured() };
   if (!isWalletAddress(signer)) {
     return { ok: false, error: "That is not a Stellar account address." };
@@ -251,12 +286,7 @@ export async function prepareNewProjectRegistration(signer: string): Promise<Pre
   const projectId = crypto.randomUUID();
 
   try {
-    const built = await buildUnsigned({
-      config,
-      signer,
-      method: "create_project_ref",
-      args: { project_id: projectId, owner: signer },
-    });
+    const built = await buildUnsigned({ config, signer, ...registrationCall(version, projectId, signer) });
     return {
       ok: true,
       data: {
@@ -277,7 +307,8 @@ export async function prepareNewProjectRegistration(signer: string): Promise<Pre
  * Create the project and register it on chain, as one act.
  *
  * The form carries the project's fields plus `chainProjectId` and `signedXdr`,
- * the id and signature from `prepareNewProjectRegistration`. The order is what
+ * the id and signature from `prepareNewProjectRegistration`, and `chainVersion`
+ * when they are for v2. The order is what
  * keeps the two sides in step:
  *
  *   1. Check the signed transaction registers *this* id for its own signer.
@@ -295,7 +326,8 @@ export async function createRegisteredProject(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const config = chainConfig();
+  const version: ChainVersion = formData.get("chainVersion") === "2" ? 2 : 1;
+  const config = chainConfig(version);
   if (!config) return { error: notConfigured() };
 
   const projectId = String(formData.get("chainProjectId") ?? "");
@@ -305,13 +337,14 @@ export async function createRegisteredProject(
   }
 
   // Step 1. The signed envelope came from the browser, so it is untrusted: it
-  // must call create_project_ref on our contract (signedInvocation), for the
+  // must call the registration method on our contract (signedInvocation), for the
   // id being created, owned by the account that signed it. That signer is
   // what gets recorded as the owner.
+  const { method } = registrationCall(version, projectId, "");
   let signer: string;
   try {
-    const { source, args } = signedInvocation(signedXdr, config, "create_project_ref");
-    if (args[0] !== projectId || args[1] !== source) {
+    const { source, args } = signedInvocation(signedXdr, config, method);
+    if (args[0] !== projectId || args[1] !== source || (version === 2 && args[2] !== FIRST_THRESHOLD)) {
       return { error: "That signature is for a different registration. Nothing was created." };
     }
     signer = source;
@@ -328,7 +361,7 @@ export async function createRegisteredProject(
   // Step 3.
   let result: Awaited<ReturnType<typeof submitSigned>>;
   try {
-    result = await submitSigned(signedXdr, config, "create_project_ref");
+    result = await submitSigned(signedXdr, config, method);
   } catch (error) {
     const { error: deleteError } = await supabase.from("projects").delete().eq("id", projectId);
     revalidateAll();
@@ -351,13 +384,7 @@ export async function createRegisteredProject(
 
   const { error } = await supabase
     .from("projects")
-    .update({
-      chain_contract_id: config.contractId,
-      chain_network: config.network,
-      chain_owner_address: signer,
-      chain_registered_tx: result.txHash,
-      chain_registered_at: new Date().toISOString(),
-    })
+    .update(registrationRow(config, signer, result.txHash))
     .eq("id", projectId);
 
   revalidateAll();
@@ -372,6 +399,103 @@ export async function createRegisteredProject(
     };
   }
   return { ok: true, id: projectId };
+}
+
+/* -------------------------------------------------------------------------- */
+/* The v2 roster                                                              */
+/* -------------------------------------------------------------------------- */
+
+type RosterProject = { ok: true; config: ChainConfig; ownerAddress: string } | { ok: false; error: string };
+
+/** A v2 project whose roster the caller may change: they own it, in qdit. */
+async function rosterProject(projectId: string): Promise<RosterProject> {
+  const config = chainConfig(2);
+  if (!config) return { ok: false, error: notConfigured() };
+
+  const user = await getUser();
+  if (!user) return { ok: false, error: "Your session expired. Sign in again." };
+
+  const supabase = await createClient();
+  const { data: project } = await supabase
+    .from("projects")
+    .select("owner_id, chain_version, chain_contract_id, chain_owner_address")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (!project) return { ok: false, error: "That project no longer exists." };
+  if (project.owner_id !== user.id) {
+    return { ok: false, error: "Only the project owner can change the chain roster." };
+  }
+  if (project.chain_version !== 2 || project.chain_contract_id !== config.contractId || !project.chain_owner_address) {
+    return { ok: false, error: "This project isn't registered for team approvals on chain." };
+  }
+  return { ok: true, config, ownerAddress: project.chain_owner_address };
+}
+
+/**
+ * Build `add_member`: put `member` on the project's chain roster, or change the
+ * role it has there. The contract takes it only from the address that
+ * registered the project.
+ */
+export async function prepareAddChainMember(
+  projectId: string,
+  signer: string,
+  member: string,
+  role: V2Role,
+): Promise<Prepared> {
+  if (!isWalletAddress(signer) || !isWalletAddress(member)) {
+    return { ok: false, error: "That is not a Stellar account address." };
+  }
+  if (role !== "Submitter" && role !== "Approver") return { ok: false, error: "Pick a role." };
+
+  const project = await rosterProject(projectId);
+  if (!project.ok) return project;
+  if (project.ownerAddress !== signer) {
+    return {
+      ok: false,
+      error: `Roster changes must be signed by the address that registered this project (${project.ownerAddress}).`,
+    };
+  }
+
+  try {
+    const built = await buildUnsigned({
+      config: project.config,
+      signer,
+      method: "add_member",
+      args: { project_id: projectId, owner: signer, member, role: { tag: role, values: undefined } },
+    });
+    return {
+      ok: true,
+      data: {
+        xdr: built.xdr,
+        contractId: project.config.contractId,
+        network: project.config.network,
+        proofHash: null,
+        feeStroops: built.feeStroops,
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: describe(error) };
+  }
+}
+
+/** Send a signed `add_member`. Nothing is stored: the roster is read from the contract. */
+export async function submitAddChainMember(projectId: string, signedXdr: string): Promise<ActionState> {
+  const project = await rosterProject(projectId);
+  if (!project.ok) return { error: project.error };
+
+  try {
+    const { args } = signedInvocation(signedXdr, project.config, "add_member");
+    if (args[0] !== projectId) return { error: "That signature is for a different project." };
+
+    const result = await submitSigned(signedXdr, project.config, "add_member");
+    if (result.status === "pending") return { pending: true, txHash: result.txHash };
+
+    revalidateAll();
+    return { ok: true };
+  } catch (error) {
+    return { error: describe(error) };
+  }
 }
 
 /* -------------------------------------------------------------------------- */
