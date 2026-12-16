@@ -29,6 +29,14 @@ vi.mock("@/lib/chain/bindings", () => ({
   },
 }));
 
+const v2 = vi.hoisted(() => ({ add_member: vi.fn() }));
+vi.mock("@/lib/chain/bindings-v2", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/chain/bindings-v2")>()),
+  Client: class {
+    add_member = v2.add_member;
+  },
+}));
+
 const { buildUnsigned, chainConfig } = await import("@/lib/chain/client");
 
 const CONFIG = {
@@ -107,6 +115,35 @@ describe("buildUnsigned", () => {
   });
 });
 
+describe("buildUnsigned on milestone_proof_v2", () => {
+  const request = {
+    config: { contractId: "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB", network: "testnet" as const, version: 2 as const },
+    signer: SIGNER,
+    method: "add_member" as const,
+    args: {},
+  };
+  const failed = (error: string) => ({ simulation: { error }, toXDR: () => "AAAA" });
+
+  it("calls the v2 client", async () => {
+    v2.add_member.mockResolvedValue({ simulation: {}, built: { fee: "7" }, toXDR: () => "V2-XDR" });
+    await expect(buildUnsigned(request)).resolves.toEqual({ xdr: "V2-XDR", feeStroops: "7" });
+  });
+
+  it.each([
+    [10, "MemberLimit"],
+    [9, "InvalidThreshold"],
+    [1, "ProjectExists"],
+  ])("names the contract's error #%i", async (code, name) => {
+    v2.add_member.mockResolvedValue(failed(`HostError: Error(Contract, #${code})\n\nEvent log: …`));
+    await expect(buildUnsigned(request)).rejects.toThrow(name);
+  });
+
+  it("passes on a failure that is not the contract's", async () => {
+    v2.add_member.mockResolvedValue(failed("HostError: Error(Storage, MissingValue)"));
+    await expect(buildUnsigned(request)).rejects.toThrow("MissingValue");
+  });
+});
+
 describe("chainConfig", () => {
   const V1 = "CBP3NKXCRUSOJLLUXDF5AIRNPAC6IL7TFJ2KCNL5A2GTKC2MB7M4OHVG";
   const V2 = "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB";
@@ -120,8 +157,15 @@ describe("chainConfig", () => {
   it("resolves a v1 project to the v1 contract and a v2 project to the v2 contract", () => {
     set(V1, V2);
     expect(chainConfig(1)).toEqual({ contractId: V1, network: "testnet" });
-    expect(chainConfig(2)).toEqual({ contractId: V2, network: "testnet" });
+    expect(chainConfig(2)).toEqual({ contractId: V2, network: "testnet", version: 2 });
     expect(chainConfig()).toEqual(chainConfig(1));
+  });
+
+  it("has no v2 on Mainnet", () => {
+    set(V1, V2);
+    vi.stubEnv("NEXT_PUBLIC_STELLAR_NETWORK", "mainnet");
+    expect(chainConfig(2)).toBeNull();
+    expect(chainConfig(1)).toEqual({ contractId: V1, network: "mainnet" });
   });
 
   it("never falls back from one contract to the other", () => {
