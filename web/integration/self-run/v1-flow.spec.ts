@@ -119,9 +119,9 @@ async function anchor(page: Page, menuItem: string, confirm: string) {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: confirm, exact: true }).click();
   await dialog.getByRole("button", { name: "Sign and submit" }).click({ timeout: 60_000 });
-  await expect(dialog.getByText("Written to the ledger.")).toBeVisible({ timeout: 90_000 });
-  // Not closed by hand: after an approval the page refreshes and the menu item
-  // that holds the dialog goes away, taking the dialog with it.
+  // The toast, not the dialog: after an approval the page refreshes and the menu
+  // item that holds the dialog goes away, taking the dialog with it.
+  await expect(page.getByText(`${confirm} — written to the ledger`)).toBeVisible({ timeout: 90_000 });
   await page.reload();
   await expect(page.getByRole("button", { name: "Anchored", exact: true }).first()).toBeVisible();
 }
