@@ -15,6 +15,7 @@ const eslintConfig = defineConfig([
     // Generated verbatim by `stellar contract bindings typescript` from the
     // deployed contract. Regenerate it, never edit it — see chain/client.ts.
     "src/lib/chain/bindings.ts",
+    "src/lib/chain/bindings-v2.ts",
   ]),
 ]);
 

@@ -82,9 +82,21 @@ export type ChainConfig = {
   network: StellarNetwork;
 };
 
-/** The contract this deployment anchors against, or null if unconfigured. */
-export function chainConfig(): ChainConfig | null {
-  const contractId = process.env.NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID?.trim();
+/** `projects.chain_version`: 1 is `milestone_proof`, 2 is `milestone_proof_v2`. */
+export type ChainVersion = 1 | 2;
+
+/**
+ * This deployment's contract for a project's `chain_version`, or null if that
+ * contract is not configured. Pass the project's own version whenever there is
+ * a project: the two contracts never stand in for each other.
+ */
+export function chainConfig(version: ChainVersion = 1): ChainConfig | null {
+  // Spelled out, not looked up by name: Next inlines NEXT_PUBLIC_* only then.
+  const contractId = (
+    version === 2
+      ? process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID
+      : process.env.NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID
+  )?.trim();
   if (!contractId) return null;
 
   const network =

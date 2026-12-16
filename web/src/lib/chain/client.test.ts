@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * `buildUnsigned` is the only thing in `client.ts` that can be tested without a
@@ -26,7 +29,7 @@ vi.mock("@/lib/chain/bindings", () => ({
   },
 }));
 
-const { buildUnsigned } = await import("@/lib/chain/client");
+const { buildUnsigned, chainConfig } = await import("@/lib/chain/client");
 
 const CONFIG = {
   contractId: "CBP3NKXCRUSOJLLUXDF5AIRNPAC6IL7TFJ2KCNL5A2GTKC2MB7M4OHVG",
@@ -102,4 +105,36 @@ describe("buildUnsigned", () => {
       "host invocation failed: insufficient balance",
     );
   });
+});
+
+describe("chainConfig", () => {
+  const V1 = "CBP3NKXCRUSOJLLUXDF5AIRNPAC6IL7TFJ2KCNL5A2GTKC2MB7M4OHVG";
+  const V2 = "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB";
+  const set = (v1: string, v2: string) => {
+    vi.stubEnv("NEXT_PUBLIC_STELLAR_NETWORK", "testnet");
+    vi.stubEnv("NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID", v1);
+    vi.stubEnv("NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID", v2);
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("resolves a v1 project to the v1 contract and a v2 project to the v2 contract", () => {
+    set(V1, V2);
+    expect(chainConfig(1)).toEqual({ contractId: V1, network: "testnet" });
+    expect(chainConfig(2)).toEqual({ contractId: V2, network: "testnet" });
+    expect(chainConfig()).toEqual(chainConfig(1));
+  });
+
+  it("never falls back from one contract to the other", () => {
+    set(V1, "");
+    expect(chainConfig(2)).toBeNull();
+    expect(chainConfig(1)?.contractId).toBe(V1);
+    set("", V2);
+    expect(chainConfig(1)).toBeNull();
+    expect(chainConfig(2)?.contractId).toBe(V2);
+  });
+});
+
+it("bindings-v2.ts is the generated v2 client, unchanged", () => {
+  const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+  expect(read("./bindings-v2.ts")).toBe(read("../../../../packages/milestone-proof-v2-bindings/src/index.ts"));
 });

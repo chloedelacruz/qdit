@@ -10,6 +10,7 @@ import {
   submitSigned,
   type ChainConfig,
   type ChainMethod,
+  type ChainVersion,
 } from "@/lib/chain/client";
 import {
   milestoneProofHash,
@@ -392,13 +393,35 @@ const IMPLIED_STATUS: Record<AnchorAction, MilestoneStatus> = {
   reject: "rejected",
 };
 
+/** PostgREST describes a many-to-one embed as an array for some shapes. */
+function embedded<T>(project: T | T[] | null | undefined): T | null {
+  return (Array.isArray(project) ? project[0] : project) ?? null;
+}
+
+/**
+ * The contract a project's milestones are anchored on, from its own
+ * `chain_version`. The calls in METHOD are v1's, so a v2 project is refused
+ * here until its own are built (QDIT-86, QDIT-87).
+ */
+function anchorConfig(
+  project: { chain_version?: ChainVersion } | null,
+): { ok: true; config: ChainConfig } | { ok: false; error: string } {
+  const config = chainConfig(project?.chain_version);
+  if (!config) return { ok: false, error: notConfigured() };
+  if (project?.chain_version === 2) {
+    return {
+      ok: false,
+      error: "This project is on the v2 contract. Anchoring its milestones from qdit isn't available yet.",
+    };
+  }
+  return { ok: true, config };
+}
+
 export async function prepareMilestoneAnchor(
   milestoneId: string,
   action: AnchorAction,
   signer: string,
 ): Promise<Prepared> {
-  const config = chainConfig();
-  if (!config) return { ok: false, error: notConfigured() };
   if (!isWalletAddress(signer)) {
     return { ok: false, error: "That is not a Stellar account address." };
   }
@@ -409,16 +432,16 @@ export async function prepareMilestoneAnchor(
   const supabase = await createClient();
   const { data: milestone } = await supabase
     .from("milestones")
-    .select("id, project_id, projects(owner_id, chain_contract_id, chain_owner_address)")
+    .select("id, project_id, projects(owner_id, chain_contract_id, chain_owner_address, chain_version)")
     .eq("id", milestoneId)
     .maybeSingle();
 
   if (!milestone) return { ok: false, error: "That milestone no longer exists." };
 
-  // PostgREST describes a many-to-one embed as an array for some shapes.
-  const project = Array.isArray(milestone.projects)
-    ? milestone.projects[0]
-    : milestone.projects;
+  const project = embedded(milestone.projects);
+  const target = anchorConfig(project);
+  if (!target.ok) return target;
+  const { config } = target;
 
   if (!project?.chain_contract_id) {
     return {
@@ -490,20 +513,21 @@ export async function submitMilestoneAnchor(
   signedXdr: string,
   proofHash: string | null,
 ): Promise<ActionState> {
-  const config = chainConfig();
-  if (!config) return { error: notConfigured() };
-
   const user = await getUser();
   if (!user) return { error: "Your session expired. Sign in again." };
 
   const supabase = await createClient();
   const { data: milestone } = await supabase
     .from("milestones")
-    .select("id, project_id")
+    .select("id, project_id, projects(chain_version)")
     .eq("id", milestoneId)
     .maybeSingle();
 
   if (!milestone) return { error: "That milestone no longer exists." };
+
+  const target = anchorConfig(embedded(milestone.projects));
+  if (!target.ok) return { error: target.error };
+  const { config } = target;
 
   try {
     const result = await submitSigned(signedXdr, config, METHOD[action]);
@@ -550,20 +574,21 @@ export async function reconcileMilestoneAnchor(
   txHash: string,
   proofHash: string | null,
 ): Promise<ActionState> {
-  const config = chainConfig();
-  if (!config) return { error: notConfigured() };
-
   const user = await getUser();
   if (!user) return { error: "Your session expired. Sign in again." };
 
   const supabase = await createClient();
   const { data: milestone } = await supabase
     .from("milestones")
-    .select("id, project_id")
+    .select("id, project_id, projects(chain_version)")
     .eq("id", milestoneId)
     .maybeSingle();
 
   if (!milestone) return { error: "That milestone no longer exists." };
+
+  const target = anchorConfig(embedded(milestone.projects));
+  if (!target.ok) return { error: target.error };
+  const { config } = target;
 
   try {
     const outcome = await reconcileHash(txHash, config);
