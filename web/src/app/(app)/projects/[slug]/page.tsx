@@ -27,6 +27,7 @@ import {
   getProjectRole,
   listMilestones,
   listPlanDocs,
+  listProjectMembers,
   listProofs,
 } from "@/lib/queries";
 import { NETWORK_LABELS } from "@/lib/stellar";
@@ -56,12 +57,13 @@ export default async function ProjectOverviewPage({
 
   // Capped deliberately: an overview that grows without bound stops being one.
   const preview = { ...EMPTY_FILTERS, limit: 4 };
-  const [milestones, proofs, planDocs, role, userId] = await Promise.all([
+  const [milestones, proofs, planDocs, role, userId, members] = await Promise.all([
     listMilestones({ projectId: project.id }, preview),
     listProofs({ projectId: project.id }, preview),
     listPlanDocs(project.id),
     getProjectRole(project.id),
     getCurrentUserId(),
+    project.chainRegistration?.version === 2 ? listProjectMembers(project.id) : [],
   ]);
 
   return (
@@ -201,7 +203,9 @@ export default async function ProjectOverviewPage({
               <Suspense fallback={<Skeleton className="h-5 w-56" />}>
                 <ChainRoster
                   target={{ id: project.id, ...project.chainRegistration }}
-                  isOwner={project.ownerId === userId}
+                  ownerId={project.ownerId}
+                  members={members}
+                  userId={userId}
                 />
               </Suspense>
             </div>

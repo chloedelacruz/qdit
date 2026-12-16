@@ -164,13 +164,13 @@ describe("the roster", () => {
     project = registered;
   });
 
-  it("builds add_member for the owner", async () => {
-    expect((await actions.prepareAddChainMember(PROJECT, OWNER, OTHER, "Approver")).ok).toBe(true);
+  it.each(["Approver", "Submitter"] as const)("builds add_member for an %s", async (role) => {
+    expect((await actions.prepareAddChainMember(PROJECT, OWNER, OTHER, role)).ok).toBe(true);
     expect(buildUnsigned).toHaveBeenCalledWith({
       config: CONFIG,
       signer: OWNER,
       method: "add_member",
-      args: { project_id: PROJECT, owner: OWNER, member: OTHER, role: { tag: "Approver", values: undefined } },
+      args: { project_id: PROJECT, owner: OWNER, member: OTHER, role: { tag: role, values: undefined } },
     });
   });
 
@@ -192,6 +192,41 @@ describe("the roster", () => {
   it("refuses a signer other than the registering address, and names it", async () => {
     const prepared = await actions.prepareAddChainMember(PROJECT, OTHER, OTHER, "Approver");
     expect(!prepared.ok && prepared.error).toContain(OWNER);
+  });
+
+  it("builds set_threshold, and refuses anything below 1 itself", async () => {
+    expect((await actions.prepareSetThreshold(PROJECT, OWNER, 2)).ok).toBe(true);
+    expect(buildUnsigned).toHaveBeenCalledWith({
+      config: CONFIG,
+      signer: OWNER,
+      method: "set_threshold",
+      args: { project_id: PROJECT, owner: OWNER, threshold: 2 },
+    });
+    for (const bad of [0, 1.5, NaN]) {
+      expect((await actions.prepareSetThreshold(PROJECT, OWNER, bad)).ok).toBe(false);
+    }
+    expect(buildUnsigned).toHaveBeenCalledTimes(1);
+
+    await expect(actions.submitSetThreshold(PROJECT, "SIGNED")).resolves.toEqual({ ok: true });
+    expect(submitSigned).toHaveBeenCalledWith("SIGNED", CONFIG, "set_threshold");
+  });
+
+  it("only the owner sets the threshold", async () => {
+    getUser.mockResolvedValue({ id: "member" });
+    const prepared = await actions.prepareSetThreshold(PROJECT, OWNER, 2);
+    expect(!prepared.ok && prepared.error).toContain("Only the project owner");
+    expect((await actions.submitSetThreshold(PROJECT, "SIGNED")).error).toContain("Only the project owner");
+  });
+
+  it.each([
+    ["MemberLimit", "holds 20 members"],
+    ["InvalidThreshold", "no more than the approvers"],
+  ])("says what the contract's %s means", async (name, message) => {
+    buildUnsigned.mockRejectedValue(new Error(name));
+    const added = await actions.prepareAddChainMember(PROJECT, OWNER, OTHER, "Approver");
+    const set = await actions.prepareSetThreshold(PROJECT, OWNER, 9);
+    expect(!added.ok && added.error).toContain(message);
+    expect(!set.ok && set.error).toContain(message);
   });
 
   it("sends a signature for this project only, and stores nothing", async () => {

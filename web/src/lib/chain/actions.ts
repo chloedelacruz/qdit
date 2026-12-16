@@ -405,6 +405,8 @@ export async function createRegisteredProject(
 /* The v2 roster                                                              */
 /* -------------------------------------------------------------------------- */
 
+const INVALID_THRESHOLD = "Approvals needed must be at least 1 and no more than the approvers on the chain roster.";
+
 type RosterProject = { ok: true; config: ChainConfig; ownerAddress: string } | { ok: false; error: string };
 
 /** A v2 project whose roster the caller may change: they own it, in qdit. */
@@ -432,21 +434,14 @@ async function rosterProject(projectId: string): Promise<RosterProject> {
   return { ok: true, config, ownerAddress: project.chain_owner_address };
 }
 
-/**
- * Build `add_member`: put `member` on the project's chain roster, or change the
- * role it has there. The contract takes it only from the address that
- * registered the project.
- */
-export async function prepareAddChainMember(
+/** Build a call only the registering address may sign, on the project's own contract. */
+async function prepareOwnerCall(
   projectId: string,
   signer: string,
-  member: string,
-  role: V2Role,
+  method: "add_member" | "set_threshold",
+  args: Record<string, unknown>,
 ): Promise<Prepared> {
-  if (!isWalletAddress(signer) || !isWalletAddress(member)) {
-    return { ok: false, error: "That is not a Stellar account address." };
-  }
-  if (role !== "Submitter" && role !== "Approver") return { ok: false, error: "Pick a role." };
+  if (!isWalletAddress(signer)) return { ok: false, error: "That is not a Stellar account address." };
 
   const project = await rosterProject(projectId);
   if (!project.ok) return project;
@@ -461,8 +456,8 @@ export async function prepareAddChainMember(
     const built = await buildUnsigned({
       config: project.config,
       signer,
-      method: "add_member",
-      args: { project_id: projectId, owner: signer, member, role: { tag: role, values: undefined } },
+      method,
+      args: { project_id: projectId, owner: signer, ...args },
     });
     return {
       ok: true,
@@ -479,16 +474,20 @@ export async function prepareAddChainMember(
   }
 }
 
-/** Send a signed `add_member`. Nothing is stored: the roster is read from the contract. */
-export async function submitAddChainMember(projectId: string, signedXdr: string): Promise<ActionState> {
+/** Send what `prepareOwnerCall` built. Nothing is stored: the roster is read from the contract. */
+async function submitOwnerCall(
+  projectId: string,
+  signedXdr: string,
+  method: "add_member" | "set_threshold",
+): Promise<ActionState> {
   const project = await rosterProject(projectId);
   if (!project.ok) return { error: project.error };
 
   try {
-    const { args } = signedInvocation(signedXdr, project.config, "add_member");
+    const { args } = signedInvocation(signedXdr, project.config, method);
     if (args[0] !== projectId) return { error: "That signature is for a different project." };
 
-    const result = await submitSigned(signedXdr, project.config, "add_member");
+    const result = await submitSigned(signedXdr, project.config, method);
     if (result.status === "pending") return { pending: true, txHash: result.txHash };
 
     revalidateAll();
@@ -496,6 +495,36 @@ export async function submitAddChainMember(projectId: string, signedXdr: string)
   } catch (error) {
     return { error: describe(error) };
   }
+}
+
+/** `add_member`: put `member` on the project's chain roster. */
+export async function prepareAddChainMember(
+  projectId: string,
+  signer: string,
+  member: string,
+  role: V2Role,
+): Promise<Prepared> {
+  if (!isWalletAddress(member)) return { ok: false, error: "That is not a Stellar account address." };
+  if (role !== "Submitter" && role !== "Approver") return { ok: false, error: "Pick a role." };
+  return prepareOwnerCall(projectId, signer, "add_member", { member, role: { tag: role, values: undefined } });
+}
+
+export async function submitAddChainMember(projectId: string, signedXdr: string): Promise<ActionState> {
+  return submitOwnerCall(projectId, signedXdr, "add_member");
+}
+
+/** `set_threshold`: how many approvals a milestone needs. The contract holds it to the approver count. */
+export async function prepareSetThreshold(
+  projectId: string,
+  signer: string,
+  threshold: number,
+): Promise<Prepared> {
+  if (!Number.isInteger(threshold) || threshold < 1) return { ok: false, error: INVALID_THRESHOLD };
+  return prepareOwnerCall(projectId, signer, "set_threshold", { threshold });
+}
+
+export async function submitSetThreshold(projectId: string, signedXdr: string): Promise<ActionState> {
+  return submitOwnerCall(projectId, signedXdr, "set_threshold");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -838,6 +867,8 @@ function describe(error: unknown): string {
   if (message.includes("InvalidStatus")) {
     return "The chain will not accept that transition — an approved milestone is final.";
   }
+  if (message.includes("MemberLimit")) return "The chain roster is full: it holds 20 members.";
+  if (message.includes("InvalidThreshold")) return INVALID_THRESHOLD;
   if (message.includes("IdTooLong")) return "That identifier is too long for the contract.";
 
   return message;
