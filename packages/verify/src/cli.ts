@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// npx @qdit/verify milestone | proof | replay
+// npx @qdit/verify milestone | proof | replay | archive
 //
 // JSON on stdout, always: the result, or { "ok": false, "error": { code, message } }.
 // Exit codes: 0 verified, 1 not verified, 2 usage error, 3 network or RPC error.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { extractCertificateProof, looksLikeHtml } from "@qdit/merkle";
 
+import { archiveEvents, parseArchive } from "./archive.ts";
 import { NETWORK, VerifyError } from "./chain.ts";
 import { verifyInclusion } from "./inclusion.ts";
 import { verifyMilestone } from "./milestone.ts";
@@ -25,6 +26,7 @@ Usage:
   qdit-verify milestone --project <id> --milestone <id> [--hash <64 hex>] [--version <n>]
   qdit-verify proof <proof.json | certificate.html> [--offline]
   qdit-verify replay [--from-ledger <n>] [--to-ledger <n>] [--out <file>] [--compare [--allow-incomplete]]
+  qdit-verify archive --out <file> [--from-ledger <n>]
 
   milestone  Is the milestone Approved on chain (and at this proof hash / version)?
   proof      Does a qdit-batch inclusion-proof file, or a certificate carrying one,
@@ -38,6 +40,10 @@ Usage:
              and nothing differs; --allow-incomplete accepts a snapshot with
              gaps (events past the RPC's retention window) and compares what
              it has. "gaps" says what is missing.
+  archive    Save the contract's events to --out before the RPC drops them
+             (about 7 days). An existing file is checked and continued from its
+             last ledger; ledgers already gone are recorded in its "gaps".
+             --from-ledger is only for a first capture.
 
 Options:
   --contract <C...>   milestone_proof_v2 contract (default: ${DEFAULT_CONTRACT})
@@ -200,10 +206,43 @@ export async function run(argv: string[]): Promise<number> {
         return EXIT.VERIFIED;
       }
 
+      case "archive": {
+        if (rest.length) throw new UsageError(`archive takes no positional arguments, got ${rest.join(" ")}`);
+        const out = str(values, "out", true)!;
+        const startLedger = int(values, "from-ledger");
+        const previous = existsSync(out) ? parseArchive(readFileSync(out, "utf8")) : undefined;
+        const archive = await archiveEvents({
+          contractId,
+          ...(previous ? { previous } : {}),
+          ...(startLedger !== undefined ? { startLedger } : {}),
+          ...chain,
+        });
+        if (archive !== previous) {
+          // Written beside the file and renamed: a crash mid-write must not
+          // destroy events the RPC no longer has.
+          writeFileSync(`${out}.tmp`, JSON.stringify(archive, null, 2) + "\n");
+          renameSync(`${out}.tmp`, out);
+        }
+        const newGaps = archive.gaps.slice(previous?.gaps.length ?? 0);
+        for (const g of newGaps) {
+          process.stderr.write(`qdit-verify: ledgers ${g.fromLedger} to ${g.toLedger} are outside the RPC's window and were not captured\n`);
+        }
+        print({
+          ok: true,
+          archive: out,
+          captured: archive === previous ? null : archive.captures.at(-1),
+          newGaps,
+          gaps: archive.gaps,
+          eventCount: archive.events.length,
+          checksum: archive.checksum,
+        });
+        return EXIT.VERIFIED;
+      }
+
       case undefined:
-        throw new UsageError("name a command: milestone, proof or replay (--help for usage)");
+        throw new UsageError("name a command: milestone, proof, replay or archive (--help for usage)");
       default:
-        throw new UsageError(`unknown command ${JSON.stringify(command)}: use milestone, proof or replay`);
+        throw new UsageError(`unknown command ${JSON.stringify(command)}: use milestone, proof, replay or archive`);
     }
   } catch (e) {
     return fail(e);

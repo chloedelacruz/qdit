@@ -142,6 +142,27 @@ test("replay: --compare matches the getters with exit 0 and --out writes the sna
   assert.deepEqual(snap.projects.p1.milestones.done.approvers, [A1, A2]);
 });
 
+test("archive: writes the file, continues it, and refuses a damaged one without touching it", async () => {
+  const out = join(dir, "events.json");
+  const r = await cli("archive", "--from-ledger", "1", "--out", out, ...rpcArgs());
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.json.eventCount, chain.events.length);
+  const saved = readFileSync(out, "utf8");
+
+  const again = await cli("archive", "--out", out, ...rpcArgs());
+  assert.equal(again.code, 0, again.stderr);
+  assert.equal(again.json.captured, null);
+  assert.equal(readFileSync(out, "utf8"), saved);
+
+  const damaged = saved.replace(/"eventCount": \d+/, '"eventCount": 0');
+  writeFileSync(out, damaged);
+  const bad = await cli("archive", "--out", out, ...rpcArgs());
+  assert.equal(bad.code, 2);
+  assert.equal(readFileSync(out, "utf8"), damaged);
+
+  assert.equal((await cli("archive", ...rpcArgs())).code, 2);
+});
+
 test("replay: a window that cut off events is reported incomplete, and diffs fail with exit 1", async () => {
   chain.oldestLedger = 1005;
   try {
