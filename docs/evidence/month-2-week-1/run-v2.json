@@ -1,0 +1,109 @@
+{
+  "signedBy": "scripted Testnet wallets",
+  "thresholdOne": {
+    "slug": "solo-approver-1797408094815",
+    "transactions": [
+      {
+        "call": "create_project",
+        "project": "588cb5ff-a911-4b6f-8365-0741b6f16c68",
+        "args": [
+          "GDFA3SB6PN2HYQPD5UDSCALD2IXPZAXAOXMNXZXM4S5PCUWG6GUPYO2A",
+          1
+        ],
+        "tx_hash": "d65edb9083aa80e6c1dbd9d97a7b5d5e33a4e8d7405cb8985e43e87b937ab3af",
+        "ledger": 6276889
+      },
+      {
+        "call": "add_member",
+        "project": "588cb5ff-a911-4b6f-8365-0741b6f16c68",
+        "args": [
+          "GDFA3SB6PN2HYQPD5UDSCALD2IXPZAXAOXMNXZXM4S5PCUWG6GUPYO2A",
+          "GDFA3SB6PN2HYQPD5UDSCALD2IXPZAXAOXMNXZXM4S5PCUWG6GUPYO2A",
+          [
+            "Approver"
+          ]
+        ],
+        "tx_hash": "7e44b5882ab791dcbca02879c84139f9ef87fed35093bd43d3a62158344391b4",
+        "ledger": 6276891
+      }
+    ]
+  },
+  "twoOfThree": {
+    "slug": "two-of-three-1797408136156",
+    "milestoneId": "b28b2ceb-3b60-4902-ab6d-07b72c50a2b3",
+    "transactions": [
+      {
+        "call": "create_project",
+        "project": "1c15a065-0037-4e1c-86de-05b02d9a49da",
+        "args": [
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          1
+        ],
+        "tx_hash": "6ce074af89069c49e70df11247b7b143904ee56362fbc6dec408c3e73824a440",
+        "ledger": 6276898
+      },
+      {
+        "call": "add_member",
+        "project": "1c15a065-0037-4e1c-86de-05b02d9a49da",
+        "args": [
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          [
+            "Approver"
+          ]
+        ],
+        "tx_hash": "46f8335ee4638a436b0133ffd44881fdff3df52cff9434dd3bd73c3ebebae263",
+        "ledger": 6276899
+      },
+      {
+        "call": "add_member",
+        "project": "1c15a065-0037-4e1c-86de-05b02d9a49da",
+        "args": [
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          "GC5W5P5PALZ4LDVA6OV2ZEGORG3K6HAE62YOYHI4GZACEAXVGIE6NMWY",
+          [
+            "Submitter"
+          ]
+        ],
+        "tx_hash": "99276b66aa6a0b9cacfdc0778cb06fc1ec8acb0dfb9fc2085c8c3a0b4430a39c",
+        "ledger": 6276900
+      },
+      {
+        "call": "add_member",
+        "project": "1c15a065-0037-4e1c-86de-05b02d9a49da",
+        "args": [
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          "GCZLBIK6FCRSWK5YHISD7QVR3GYVCHSJ7IOEAZALMTJ6ZCRFQZQFGDG7",
+          [
+            "Approver"
+          ]
+        ],
+        "tx_hash": "076c52e0accc6bf9f55d34e10350c786fa9b9df41548f8a6f30732a264da13ef",
+        "ledger": 6276901
+      },
+      {
+        "call": "add_member",
+        "project": "1c15a065-0037-4e1c-86de-05b02d9a49da",
+        "args": [
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          "GDTO5PFVHGR2LE42WLQOCRMN4WDY5UEI5AGGUJIOEVBJSJSU4DRG2SPD",
+          [
+            "Approver"
+          ]
+        ],
+        "tx_hash": "bcbcfa46056ada85f2af2057084798b19787c68d8c7eecdb94787f4b38a61e4b",
+        "ledger": 6276902
+      },
+      {
+        "call": "set_threshold",
+        "project": "1c15a065-0037-4e1c-86de-05b02d9a49da",
+        "args": [
+          "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+          2
+        ],
+        "tx_hash": "d99d62406662492f0167fdfc11a683986807c531f78a53b84562bf1a3725c2f6",
+        "ledger": 6276904
+      }
+    ]
+  }
+}

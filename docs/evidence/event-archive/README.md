@@ -21,9 +21,11 @@ Add a row below and commit both files. `captured` in the output has the numbers.
 | --- | --- | --- |
 | 2026-12-16 04:37:37 | 6153480 to 6274439 | 0 |
 | 2026-12-16 04:37:51 | 6274440 to 6274443 | 0 |
+| 2026-12-16 08:03:11 | 6274444 to 6276907 | 24 |
 
 The second run checks that a repeat continues from the next ledger. No v2 event was
-emitted in either range.
+emitted in the first two ranges. The third has the 8 projects registered on 2026-12-16: the
+two in the [Week 1 walkthrough](../month-2-week-1/README.md), and 6 from earlier test runs.
 
 ## What is not here
 

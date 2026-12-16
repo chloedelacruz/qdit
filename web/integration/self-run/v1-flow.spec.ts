@@ -13,10 +13,12 @@ import { signUp } from "./people";
  *
  * Every signature lands on Testnet, so each hash is checked against Horizon
  * and not only against qdit's own database. Screenshots and `run.json` go to
- * .self-run/evidence/.
+ * .self-run/evidence/, apart for a run with milestone_proof_v2 on and one with
+ * it off: v1 has to behave the same in both.
  */
 const HORIZON = "https://horizon-testnet.stellar.org";
-const EVIDENCE = path.resolve(__dirname, "../../../.self-run/evidence/v1");
+const V2_ON = Boolean(process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID);
+const EVIDENCE = path.resolve(__dirname, `../../../.self-run/evidence/v1-with-v2-${V2_ON ? "on" : "off"}`);
 
 test("two people take a milestone from sign-up to public proof", async ({ browser }) => {
   fs.rmSync(EVIDENCE, { recursive: true, force: true });
@@ -37,6 +39,8 @@ test("two people take a milestone from sign-up to public proof", async ({ browse
   await owner.page.goto("/projects");
   await owner.page.getByRole("button", { name: "New project" }).first().click();
   await owner.page.getByLabel("Name").fill(name);
+  // With v2 off the create dialog is the one v1 always had.
+  await expect(owner.page.getByLabel("Team approvals")).toHaveCount(V2_ON ? 1 : 0);
   await owner.page.getByRole("button", { name: "Create project" }).click();
   await expect(owner.page.getByRole("dialog")).toBeHidden({ timeout: 90_000 });
 
@@ -108,7 +112,7 @@ test("two people take a milestone from sign-up to public proof", async ({ browse
 
   fs.writeFileSync(
     path.join(EVIDENCE, "run.json"),
-    `${JSON.stringify({ signedBy: "scripted Testnet wallets", slug, milestoneId, transactions }, null, 2)}\n`,
+    `${JSON.stringify({ signedBy: "scripted Testnet wallets", v2: V2_ON ? "on" : "off", slug, milestoneId, transactions }, null, 2)}\n`,
   );
 });
 

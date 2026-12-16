@@ -1,0 +1,23 @@
+{
+  "signedBy": "scripted Testnet wallets",
+  "v2": "off",
+  "slug": "self-run-1797407969469",
+  "milestoneId": "d272fb28-0fae-4f31-99cc-f40a865fdf8b",
+  "transactions": [
+    {
+      "action": "register",
+      "tx_hash": "a08abbd3ff12a7082e7cffc4e828d5f0fac1840c837339654b6af8590c1f2d84",
+      "signer_address": "GCGDWLIOVN6BYGOJBZKWUYSQ2GIN34KSYGBGZHDINTBAA6OSQZHR6NZ5"
+    },
+    {
+      "action": "submit",
+      "tx_hash": "3d3c934092fadfb8a849ac7f4b5fc89c4c2984d8cceda5c73eb8d3149e9a9d93",
+      "signer_address": "GA44FL6NHLN74ZPPEGFPDHQSLO5BYZOQ4ZQ3QLAEOHX4LWYBIHFBHHVT"
+    },
+    {
+      "action": "approve",
+      "tx_hash": "3c1af50812cc5e93b45163d58733f55507fb2e4af5806d8438cc4f31783e4d98",
+      "signer_address": "GCGDWLIOVN6BYGOJBZKWUYSQ2GIN34KSYGBGZHDINTBAA6OSQZHR6NZ5"
+    }
+  ]
+}
