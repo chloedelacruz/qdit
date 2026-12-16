@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocSourceCheck, MilestoneRead } from "@/lib/chain/doqtri-registry";
+import type { V2Approvals } from "@/lib/chain/v2";
 import type { PublicProof } from "@/lib/queries";
 
 /**
@@ -37,6 +38,7 @@ const stub = vi.hoisted(() => ({
   proof: null as unknown,
   check: vi.fn(),
   milestone: vi.fn(),
+  approvals: vi.fn(),
 }));
 
 vi.mock("@/lib/queries", () => ({
@@ -49,6 +51,8 @@ vi.mock("@/lib/chain/doqtri-registry", async (importOriginal) => ({
   checkDocSource: stub.check,
   checkMilestoneRecord: stub.milestone,
 }));
+
+vi.mock("@/lib/chain/v2", () => ({ readV2Approvals: stub.approvals }));
 
 const { default: PublicProofPage } = await import("@/app/p/[slug]/[milestone]/page");
 
@@ -108,6 +112,7 @@ async function render(proof: PublicProof): Promise<string> {
 beforeEach(() => {
   stub.check.mockReset();
   stub.milestone.mockReset();
+  stub.approvals.mockReset();
 });
 
 afterEach(() => {
@@ -123,6 +128,7 @@ describe("public milestone page, unlinked", () => {
     expect(html).not.toContain("Proof chain");
     expect(stub.check).not.toHaveBeenCalled();
     expect(stub.milestone).not.toHaveBeenCalled();
+    expect(stub.approvals).not.toHaveBeenCalled();
   });
 
   it("shows the current proof hash copyable, with no transaction link (D-83)", async () => {
@@ -296,5 +302,95 @@ describe("public milestone page, linked to a doqtri heading", () => {
     expect(stub.milestone).toHaveBeenCalledTimes(2);
     expect(html).toContain('data-step="approved" data-step-state="mismatch"');
     expect(html).toContain("qdit recorded an approval of v2, but milestone_proof on Testnet says v2 awaits a decision.");
+  });
+});
+
+describe("public milestone page, project on milestone_proof_v2 (QDIT-81)", () => {
+  const V2: PublicProof = {
+    ...UNLINKED,
+    contractId: "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB",
+    chainVersion: 2,
+    projectId: "3f6c2a1e-8b4d-4c7e-9a10-2d5b7e9f1c34",
+  };
+  const HASH = UNLINKED.anchors[0].proofHash as string;
+  const [A1, A2, A3, SUBMITTER, LEFT] = ["A1", "A2", "A3", "SUB", "LEFT"].map((name) => `G${name.padEnd(55, "A")}`);
+  const members = [
+    { address: A1, role: "Approver" as const },
+    { address: A2, role: "Approver" as const },
+    { address: A3, role: "Approver" as const },
+    { address: SUBMITTER, role: "Submitter" as const },
+  ];
+
+  type Milestone = (V2Approvals & { ok: true })["milestone"];
+  const approvals = (milestone: Partial<Milestone>): V2Approvals => ({
+    ok: true,
+    members,
+    milestone: {
+      ok: false,
+      network: "testnet",
+      contractId: V2.contractId!,
+      projectId: V2.projectId!,
+      milestoneId: V2.milestoneId,
+      status: "Submitted",
+      version: 1,
+      proofHash: HASH,
+      submitter: SUBMITTER,
+      submittedAt: 1792656700,
+      approvers: [],
+      threshold: 2,
+      owner: UNLINKED.ownerAddress,
+      reasons: [],
+      ...milestone,
+    },
+  });
+
+  async function block(answer: V2Approvals): Promise<string> {
+    stub.approvals.mockResolvedValue(answer);
+    const html = await render(V2);
+    return /<section data-slot="chain-approvals"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  }
+
+  it("reads the project's own registration, against the hash the page shows", async () => {
+    await block({ ok: false });
+    expect(stub.approvals).toHaveBeenCalledWith(
+      { id: V2.projectId, network: "testnet", contractId: V2.contractId },
+      V2.milestoneId,
+      HASH,
+    );
+  });
+
+  it("approved: says by how many, with the threshold and the whole roster", async () => {
+    const html = await block(approvals({ ok: true, status: "Approved", approvers: [A1, A3] }));
+    expect(html).toContain('data-state="approved"');
+    expect(html).toContain("text-success");
+    expect(html).toContain("Approved on chain by 2 approvers");
+    expect(html).toMatch(/Approvals needed: (<!-- -->)?2.* of (<!-- -->)?3 approvers/);
+    for (const { address } of members) expect(html).toContain(`title="${address}"`);
+    expect(html.match(/Approved version/g)).toHaveLength(2);
+  });
+
+  it("an approver who left the roster is still listed", async () => {
+    const html = await block(approvals({ ok: true, status: "Approved", approvers: [A1, LEFT] }));
+    expect(html).toContain(`title="${LEFT}"`);
+    expect(html).toContain("No longer on the roster");
+  });
+
+  it.each<[string, V2Approvals, string, string]>([
+    ["below the threshold", approvals({ approvers: [A1] }), "waiting", "1 of 2 approvals"],
+    ["rejected", approvals({ status: "Rejected" }), "rejected", "Rejected on chain"],
+    ["no record", approvals({ status: null, version: null, proofHash: null }), "none", "No proof on the contract yet"],
+    ["another hash", approvals({ ok: true, status: "Approved", approvers: [A1, A2], proofHash: "0".repeat(64) }), "mismatch", "Does not match this page"],
+    ["a failed read", { ok: false }, "unchecked", "Could not check"],
+  ])("%s: never in the success tone", async (_, answer, state, label) => {
+    const html = await block(answer);
+    expect(html).toContain(`data-state="${state}"`);
+    expect(html).toContain(label);
+    expect(html).not.toContain("text-success");
+    expect(html).not.toContain("Approved on chain");
+  });
+
+  it("shows the roster before any proof, and no roster when the read failed", async () => {
+    expect(await block(approvals({ status: null, version: null, proofHash: null }))).toContain(`title="${A2}"`);
+    expect(await block({ ok: false })).not.toContain("Approvals needed");
   });
 });
