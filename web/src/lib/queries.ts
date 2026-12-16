@@ -1684,6 +1684,9 @@ export type PublicProof = {
    * it.
    */
   docSource?: PublicDocSource;
+  /** Only for a project on `milestone_proof_v2` (QDIT-81), with the id it is registered under. */
+  chainVersion?: 2;
+  projectId?: string;
 };
 
 /**

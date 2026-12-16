@@ -208,7 +208,7 @@ function contractErrorCode(message: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new RegistryReadError("timeout", `no answer within ${ms} ms`)), ms);
@@ -778,10 +778,10 @@ export const FRESH_REUSE_MS = 5_000;
 const CACHE_LIMIT = 500;
 
 /** `fresh`: the read was asked for with `fresh`, so it is no older than the request that wanted one. */
-type Cached = { at: number; read: RegistryRead | MilestoneRead; fresh: boolean };
+type Cached = { at: number; read: { ok: boolean }; fresh: boolean };
 const cache = new Map<string, Cached>();
 /** Reads still on the wire, so two callers asking for one record send one request. */
-const inflight = new Map<string, Promise<RegistryRead | MilestoneRead>>();
+const inflight = new Map<string, Promise<{ ok: boolean }>>();
 
 /** Empties the read cache. For tests. */
 export function clearRegistryCache(): void {
@@ -796,7 +796,7 @@ export function clearRegistryCache(): void {
  * is shared either way: it was sent after the cache missed, so it is no
  * cached answer.
  */
-async function cached<T extends RegistryRead | MilestoneRead>(
+export async function cached<T extends { ok: boolean }>(
   key: string,
   now: number,
   read: () => Promise<T>,
