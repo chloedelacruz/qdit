@@ -1397,6 +1397,12 @@ scripts/ci-local.sh --all        # or name jobs: scripts/ci-local.sh web databas
 
 `git push --no-verify` skips it; don't, unless the branch is going nowhere near `main`.
 
+`scripts/self-run.sh` drives the whole app unattended, against a local Supabase stack
+instead of production: people sign up with throwaway Testnet wallets, register a project,
+anchor and approve a milestone, and read its public proof. It needs Docker. Screenshots and
+transaction hashes go to `.self-run/evidence/`; `scripts/self-run.sh stop` deletes the stack.
+It never runs on CI either.
+
 The Playwright suite runs **only on a local machine, never on CI**, with
 `npm run test:e2e` from `web/`. There is no workflow for it, on any trigger, and none should
 be added: it would waste CI time. The pre-push hook doesn't run it either, so nothing runs it

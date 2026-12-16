@@ -190,10 +190,10 @@ detail: proofs anchored on Testnet are not durable evidence, even though
 
 - **Touch drag.** The `mobile` Playwright project covers only `mobile-nav`, and
   touch drag is awkward to assert. Better by construction than by verification.
-- **The anchoring flow end to end.** It needs a funded Testnet wallet and a
-  browser extension, neither of which Playwright can drive. The contract side has
-  26 Rust tests and a live CLI walkthrough; the digest has Vitest coverage; the
-  middle — wallet signature to ledger — is manual.
+- **A real wallet extension.** Playwright can't drive one. `scripts/self-run.sh` covers
+  the anchoring flow end to end, sign-up to public proof, with a stand-in for the
+  Hana wallet that signs on Testnet with a throwaway key. Varial's own prompts are
+  still checked by hand.
 - **The server actions themselves.** Vitest covers the pure logic they depend on
   (milestone state machine, filter round trip, strkey validators, proof digest),
   but the actions need a mocked Supabase client.
