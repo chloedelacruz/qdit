@@ -1399,8 +1399,10 @@ scripts/ci-local.sh --all        # or name jobs: scripts/ci-local.sh web databas
 
 `scripts/self-run.sh` drives the whole app unattended, against a local Supabase stack
 instead of production: people sign up with throwaway Testnet wallets, register a project,
-anchor and approve a milestone, and read its public proof. It needs Docker. Screenshots and
-transaction hashes go to `.self-run/evidence/`; `scripts/self-run.sh stop` deletes the stack.
+anchor and approve a milestone, and read its public proof. It also sets up two projects on
+`milestone_proof_v2`; `scripts/self-run.sh v1` runs the v1 flow alone, with v2 off. It needs
+Docker. Screenshots and transaction hashes go to `.self-run/evidence/`;
+`scripts/self-run.sh stop` deletes the stack.
 It never runs on CI either.
 
 The Playwright suite runs **only on a local machine, never on CI**, with

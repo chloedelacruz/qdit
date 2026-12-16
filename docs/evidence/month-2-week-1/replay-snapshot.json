@@ -1,0 +1,110 @@
+{
+  "format": "qdit-replay/v1",
+  "network": "testnet",
+  "contractId": "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB",
+  "deployLedger": 5728090,
+  "requestedFromLedger": 6274444,
+  "fromLedger": 6274444,
+  "toLedger": 6276907,
+  "complete": false,
+  "gaps": [
+    "the replay starts at ledger 6274444, after the deploy ledger 5728090; earlier events were not read"
+  ],
+  "eventCount": 24,
+  "projects": {
+    "06bdac11-3eb8-4200-b7b9-fdac65079da3": {
+      "complete": true,
+      "owner": "GARUSVYNVMZKGJFTZ62JR3MJDLOK7WU55D56NEZCEB6LHXFV6GNBRBSL",
+      "threshold": 1,
+      "createdLedger": 6274797,
+      "members": {
+        "GARUSVYNVMZKGJFTZ62JR3MJDLOK7WU55D56NEZCEB6LHXFV6GNBRBSL": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "1c15a065-0037-4e1c-86de-05b02d9a49da": {
+      "complete": true,
+      "owner": "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O",
+      "threshold": 2,
+      "createdLedger": 6276898,
+      "members": {
+        "GA3TB2GACOT2YUQBVNJ3HIBEYH7MATDBN5DHI6XZZZQWGMFL7V2HS54O": "Approver",
+        "GC5W5P5PALZ4LDVA6OV2ZEGORG3K6HAE62YOYHI4GZACEAXVGIE6NMWY": "Submitter",
+        "GCZLBIK6FCRSWK5YHISD7QVR3GYVCHSJ7IOEAZALMTJ6ZCRFQZQFGDG7": "Approver",
+        "GDTO5PFVHGR2LE42WLQOCRMN4WDY5UEI5AGGUJIOEVBJSJSU4DRG2SPD": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "30e6ae8f-3eb9-413e-9ba1-5742f97ca678": {
+      "complete": true,
+      "owner": "GBXRXH2Q5QBQURZWVY7URXZAXSEQOCVICWNJS5A42ICIOLVUG67EY4HH",
+      "threshold": 1,
+      "createdLedger": 6274678,
+      "members": {
+        "GBXRXH2Q5QBQURZWVY7URXZAXSEQOCVICWNJS5A42ICIOLVUG67EY4HH": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "588cb5ff-a911-4b6f-8365-0741b6f16c68": {
+      "complete": true,
+      "owner": "GDFA3SB6PN2HYQPD5UDSCALD2IXPZAXAOXMNXZXM4S5PCUWG6GUPYO2A",
+      "threshold": 1,
+      "createdLedger": 6276889,
+      "members": {
+        "GDFA3SB6PN2HYQPD5UDSCALD2IXPZAXAOXMNXZXM4S5PCUWG6GUPYO2A": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "a15953f3-0a65-454c-a251-dfa3ba808984": {
+      "complete": true,
+      "owner": "GBEUADAVRID3HWPLQSA2JC6CCJTFNOAQIICHFCH65YUJZC7XDTM4YKLM",
+      "threshold": 1,
+      "createdLedger": 6274636,
+      "members": {
+        "GBEUADAVRID3HWPLQSA2JC6CCJTFNOAQIICHFCH65YUJZC7XDTM4YKLM": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "be364e8a-2027-4c2d-a2f9-610563856c11": {
+      "complete": true,
+      "owner": "GAEKHVCIWDAQNTZBUHH5BYXCTMIXRLMBMD2I7DXXOPC2WJBWTXX7A2NU",
+      "threshold": 1,
+      "createdLedger": 6274719,
+      "members": {
+        "GAEKHVCIWDAQNTZBUHH5BYXCTMIXRLMBMD2I7DXXOPC2WJBWTXX7A2NU": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "cc26f204-5217-494b-95f2-42dfe77da2cf": {
+      "complete": true,
+      "owner": "GCW3X5HUGI44PYYPHRYGNM6CL3AW2R5RQI7EXDT3KC2W27EL6V4J3EOY",
+      "threshold": 2,
+      "createdLedger": 6274808,
+      "members": {
+        "GBXWOLAES535AO3ZK5IHXRVPLWA74ZQCO6Y5ZA7Z6E5E7YY55UYWMQGX": "Approver",
+        "GCLADZGBEKPPK3W7MOIPKL62Q6SDIVK6LUXVTHAIKK2NMS4HFBYCDQNW": "Submitter",
+        "GCW3X5HUGI44PYYPHRYGNM6CL3AW2R5RQI7EXDT3KC2W27EL6V4J3EOY": "Approver",
+        "GDK4UQ36CRTYLXDK3JVR2OTG5TDYY5AP5GAVEQBOPWGBGZOMOPXEMV4I": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    },
+    "e16c77db-bbab-4b08-a414-248f0c5d30d5": {
+      "complete": true,
+      "owner": "GB6MKJ2NHVNQZIWPUOFHNHPZNLW4FWYDMFC6UI2YOLPR47H3LQMSDKR3",
+      "threshold": 1,
+      "createdLedger": 6274700,
+      "members": {
+        "GB6MKJ2NHVNQZIWPUOFHNHPZNLW4FWYDMFC6UI2YOLPR47H3LQMSDKR3": "Approver"
+      },
+      "milestones": {},
+      "batches": {}
+    }
+  }
+}
