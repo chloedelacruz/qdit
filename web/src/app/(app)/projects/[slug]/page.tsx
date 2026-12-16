@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
+import { ChainRoster } from "@/components/chain-roster";
 import { ProjectRowActions } from "@/components/entity-row-actions";
 import { HashLink } from "@/components/hash-link";
 import { PageHeader } from "@/components/page-header";
@@ -13,7 +15,9 @@ import { MilestoneListRow, PlanDocListRow, ProofListRow } from "@/components/row
 import { StatTile } from "@/components/stat-tile";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { DEPLOYMENT_STATUS, PROJECT_STATUS } from "@/lib/constants";
+import { Skeleton } from "@/components/ui/skeleton";
+import { chainConfig } from "@/lib/chain/client";
+import { DEPLOYMENT_STATUS, DOQTRI_NEEDS_V1, PROJECT_STATUS } from "@/lib/constants";
 import { EMPTY_FILTERS } from "@/lib/filters";
 import { ICON } from "@/lib/icons";
 import {
@@ -23,12 +27,15 @@ import {
   getProjectRole,
   listMilestones,
   listPlanDocs,
+  listProjectMembers,
   listProofs,
 } from "@/lib/queries";
 import { NETWORK_LABELS } from "@/lib/stellar";
 
 /** Anchoring is off unless this deployment names a contract. */
 const ANCHORING = Boolean(process.env.NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID);
+/** Whether it also has a v2 contract, for projects with several approvers. */
+const TEAM_APPROVALS = chainConfig(2) !== null;
 
 export async function generateMetadata({
   params,
@@ -50,12 +57,13 @@ export default async function ProjectOverviewPage({
 
   // Capped deliberately: an overview that grows without bound stops being one.
   const preview = { ...EMPTY_FILTERS, limit: 4 };
-  const [milestones, proofs, planDocs, role, userId] = await Promise.all([
+  const [milestones, proofs, planDocs, role, userId, members] = await Promise.all([
     listMilestones({ projectId: project.id }, preview),
     listProofs({ projectId: project.id }, preview),
     listPlanDocs(project.id),
     getProjectRole(project.id),
     getCurrentUserId(),
+    project.chainRegistration?.version === 2 ? listProjectMembers(project.id) : [],
   ]);
 
   return (
@@ -186,7 +194,22 @@ export default async function ProjectOverviewPage({
             network={project.network}
             registration={project.chainRegistration}
             isOwner={project.ownerId === userId}
+            teamApprovals={TEAM_APPROVALS}
+            teamBlocked={planDocs.length > 0 ? DOQTRI_NEEDS_V1 : undefined}
           />
+          {project.chainRegistration?.version === 2 ? (
+            <div className="mt-2 border-t border-border pt-2">
+              {/* Streamed: it waits on the chain, and the page shouldn't. */}
+              <Suspense fallback={<Skeleton className="h-5 w-56" />}>
+                <ChainRoster
+                  target={{ id: project.id, ...project.chainRegistration }}
+                  ownerId={project.ownerId}
+                  members={members}
+                  userId={userId}
+                />
+              </Suspense>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -225,7 +248,11 @@ export default async function ProjectOverviewPage({
         icon={ICON.planDoc}
         title="Plan docs"
         count={planDocs.length}
-        empty="No doqtri plans linked yet. Link one from its doc in doqtri."
+        empty={
+          project.chainRegistration?.version === 2
+            ? "No doqtri plans linked. doqtri can't read a project with team approvals on chain yet."
+            : "No doqtri plans linked yet. Link one from its doc in doqtri."
+        }
       >
         {planDocs.map((doc) => (
           <PlanDocListRow key={doc.id} doc={doc} />

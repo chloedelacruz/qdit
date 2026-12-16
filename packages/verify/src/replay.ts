@@ -338,6 +338,68 @@ function rpcFail(what: string, cause: unknown): never {
   throw new VerifyError("RPC", `${what} failed: ${msg}`, { cause });
 }
 
+/** Check the target (testnet, a known v2 contract) and read the ledger range the RPC still serves. */
+export async function openEvents(
+  options: Pick<ReplayOptions, "contractId" | "rpcUrl" | "server" | "trustedContracts">,
+): Promise<{ server: EventRpcLike; oldest: number; latest: number }> {
+  const url = options.rpcUrl;
+  const server: EventRpcLike =
+    options.server ?? (new rpc.Server(url ?? "https://soroban-testnet.stellar.org", { allowHttp: !!url?.startsWith("http://") }) as EventRpcLike);
+  // Checks testnet and a known v2 build before anything is read.
+  await new ChainReader(options.contractId, { ...options, server }).checkTarget();
+  try {
+    const health = await server.getHealth();
+    return { server, oldest: Number(health.oldestLedger), latest: Number(health.latestLedger) };
+  } catch (cause) {
+    rpcFail("reading the RPC's ledger range (getHealth)", cause);
+  }
+}
+
+/** Every event the contract emitted from `fromLedger` to `toLedger`, both included, in chain order. */
+export async function readEvents(
+  server: EventRpcLike,
+  contractId: string,
+  fromLedger: number,
+  toLedger: number,
+  limit = 1000,
+): Promise<rpc.Api.EventResponse[]> {
+  const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [contractId] }];
+  const events: rpc.Api.EventResponse[] = [];
+  let page: rpc.Api.GetEventsResponse;
+  try {
+    // endLedger is exclusive.
+    page = await server.getEvents({ startLedger: fromLedger, endLedger: toLedger + 1, filters, limit });
+  } catch (cause) {
+    rpcFail("getEvents", cause);
+  }
+  // The RPC scans a bounded run of ledgers per call (about 10,000 on testnet),
+  // so a short or empty page doesn't mean the end. The cursor encodes how far
+  // the scan got: page until it passes toLedger.
+  let lastCursor = "";
+  for (;;) {
+    let past = false;
+    for (const e of page.events) {
+      if (e.ledger > toLedger) {
+        past = true;
+        break;
+      }
+      events.push(e);
+    }
+    if (past || !page.cursor) break;
+    // A full page may end mid-ledger: only a short page means the scan reached
+    // its cursor, so only then can the cursor say the range is done.
+    if (page.events.length < limit && cursorLedger(page.cursor) >= toLedger) break;
+    if (page.cursor === lastCursor) throw new VerifyError("RPC", `getEvents made no progress at cursor ${page.cursor}`);
+    lastCursor = page.cursor;
+    try {
+      page = await server.getEvents({ cursor: page.cursor, filters, limit });
+    } catch (cause) {
+      rpcFail("getEvents", cause);
+    }
+  }
+  return events;
+}
+
 /**
  * Read the contract's events through RPC `getEvents` and fold them into a
  * snapshot. Throws {@link VerifyError} when the read can't be made (not
@@ -346,27 +408,13 @@ function rpcFail(what: string, cause: unknown): never {
  */
 export async function replay(options: ReplayOptions): Promise<ReplaySnapshot> {
   const { contractId } = options;
-  const url = options.rpcUrl;
-  const server: EventRpcLike =
-    options.server ?? (new rpc.Server(url ?? "https://soroban-testnet.stellar.org", { allowHttp: !!url?.startsWith("http://") }) as EventRpcLike);
-  // Checks testnet and a known v2 build before anything is read.
-  const reader = new ChainReader(contractId, { ...options, server });
-  await reader.checkTarget();
-
+  const { server, oldest, latest } = await openEvents(options);
   const deployLedger = KNOWN_V2_DEPLOY_LEDGERS[contractId] ?? null;
   const requested = options.startLedger ?? deployLedger;
   if (requested === null || !Number.isSafeInteger(requested) || requested < 1) {
     throw new VerifyError("BAD_INPUT", `startLedger is required for ${contractId}, which has no known deploy ledger`);
   }
 
-  let health: Awaited<ReturnType<EventRpcLike["getHealth"]>>;
-  try {
-    health = await server.getHealth();
-  } catch (cause) {
-    rpcFail("reading the RPC's ledger range (getHealth)", cause);
-  }
-  const oldest = Number(health.oldestLedger);
-  const latest = Number(health.latestLedger);
   const toLedger = options.endLedger ?? latest;
   if (!Number.isSafeInteger(toLedger) || toLedger < requested) {
     throw new VerifyError("BAD_INPUT", `endLedger ${toLedger} is before startLedger ${requested}`);
@@ -386,41 +434,7 @@ export async function replay(options: ReplayOptions): Promise<ReplaySnapshot> {
     gaps.push(`the replay starts at ledger ${requested}, after the deploy ledger ${deployLedger}; earlier events were not read`);
   }
 
-  const limit = options.pageLimit ?? 1000;
-  const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [contractId] }];
-  const events: ReplayEvent[] = [];
-  let page: rpc.Api.GetEventsResponse;
-  try {
-    // endLedger is exclusive.
-    page = await server.getEvents({ startLedger: fromLedger, endLedger: toLedger + 1, filters, limit });
-  } catch (cause) {
-    rpcFail("getEvents", cause);
-  }
-  // The RPC scans a bounded run of ledgers per call (about 10,000 on testnet),
-  // so a short or empty page doesn't mean the end. The cursor encodes how far
-  // the scan got: page until it passes toLedger.
-  let lastCursor = "";
-  for (;;) {
-    let past = false;
-    for (const e of page.events) {
-      if (e.ledger > toLedger) {
-        past = true;
-        break;
-      }
-      events.push(decodeEvent(e));
-    }
-    if (past || !page.cursor) break;
-    // A full page may end mid-ledger: only a short page means the scan reached
-    // its cursor, so only then can the cursor say the range is done.
-    if (page.events.length < limit && cursorLedger(page.cursor) >= toLedger) break;
-    if (page.cursor === lastCursor) throw new VerifyError("RPC", `getEvents made no progress at cursor ${page.cursor}`);
-    lastCursor = page.cursor;
-    try {
-      page = await server.getEvents({ cursor: page.cursor, filters, limit });
-    } catch (cause) {
-      rpcFail("getEvents", cause);
-    }
-  }
+  const events = (await readEvents(server, contractId, fromLedger, toLedger, options.pageLimit)).map(decodeEvent);
 
   const undecodable = events.filter((e) => e.undecodable);
   if (undecodable.length > 0) {

@@ -102,6 +102,10 @@ export const MILESTONE_TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> =
   rejected: ["submitted"],
 };
 
+/** Why a project with a linked doqtri plan stays on the v1 contract (QDIT-80). */
+export const DOQTRI_NEEDS_V1 =
+  "This project is linked to a doqtri plan, and doqtri can't read team approvals yet.";
+
 /**
  * Transitions the contract gates on `approver == project owner`. Anyone with
  * write access may submit; only the owner rules on it.

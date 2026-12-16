@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { QditLogo } from "@/components/brand/qdit-mark";
+import { ChainApprovals } from "@/components/chain-approvals";
 import { HashLink } from "@/components/hash-link";
 import { PlannedInDoqtri } from "@/components/planned-in-doqtri";
 import { ProofChain } from "@/components/proof-chain";
 import { StatusBadge } from "@/components/status-badge";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { readV2Approvals } from "@/lib/chain/v2";
 import { MILESTONE_STATUS } from "@/lib/constants";
 import { readPublicChain } from "@/lib/public-proof-chain";
 import { getPublicProof, type PublicProof } from "@/lib/queries";
@@ -106,7 +108,13 @@ export default async function PublicProofPage({
   // Planned in doqtri block (contract section 12), only for a linked
   // milestone: lib/public-proof-chain.ts.
   const docSource = proof.docSource ?? null;
-  const read = await readPublicChain(proof);
+  // A v2 project's roster, threshold and approvals come from its contract.
+  const [read, approvals] = await Promise.all([
+    readPublicChain(proof),
+    proof.chainVersion === 2 && proof.projectId && proof.contractId
+      ? readV2Approvals({ id: proof.projectId, network, contractId: proof.contractId }, proof.milestoneId, currentHash)
+      : null,
+  ]);
   const docCheck = read?.check ?? null;
   const chain = read?.steps ?? null;
 
@@ -204,6 +212,7 @@ export default async function PublicProofPage({
           </div>
         </section>
 
+        {approvals ? <ChainApprovals approvals={approvals} submittedHash={currentHash} network={network} /> : null}
         {chain ? <ProofChain steps={chain} /> : null}
         {docSource && docCheck ? <PlannedInDoqtri source={docSource} check={docCheck} /> : null}
 

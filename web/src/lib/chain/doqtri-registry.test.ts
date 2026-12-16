@@ -284,6 +284,20 @@ describe("decoding milestone_proof's XDR", () => {
     expect(decode(RECORD.submitted_v3)).toEqual({ status: "Submitted", version: 3, ...fields("05") });
   });
 
+  it("decodes milestone_proof_v2's record, which has approvers and no ids (QDIT-80)", () => {
+    // get_milestone_status("817745fb-e68a-497b-bd7a-b7d3fc1e4556", "milestone-1")
+    // on testnet CAIBMWYD…BFNB, read 2026-12-16: 2 of 3 approvals.
+    const v2 =
+      "AAAAEQAAAAEAAAAGAAAADwAAAAlhcHByb3ZlcnMAAAAAAAAQAAAAAQAAAAIAAAASAAAAAAAAAADcuNdbtJRJjVo0v3+Wjdhk3D31khx+DKm6dW4XPfB4bAAAABIAAAAAAAAAACyRSHh4R0R8gU5BIpY1efG/iRNM6Qa+GcqwrOYfB/5hAAAADwAAAApwcm9vZl9oYXNoAAAAAAANAAAAIM22I391v1/6zy5MbZTbcTfd2HdCOr1jelS9JD96YjfHAAAADwAAAAZzdGF0dXMAAAAAABAAAAABAAAAAQAAAA8AAAAIQXBwcm92ZWQAAAAPAAAACXN1Ym1pdHRlcgAAAAAAABIAAAAAAAAAAM7FPHIiLLY/Dj10rP0XK7eh7tGzWEcMfZFUNez8RP9RAAAADwAAAAl0aW1lc3RhbXAAAAAAAAAFAAAAAGr4Z+gAAAAPAAAAB3ZlcnNpb24AAAAAAwAAAAE=";
+    expect(decodeMilestone(xdr.ScVal.fromXDR(v2, "base64"))).toEqual({
+      status: "Approved",
+      version: 1,
+      proofHash: "cdb6237f75bf5ffacf2e4c6d94db7137ddd877423abd637a54bd243f7a6237c7",
+      submitter: "GDHMKPDSEIWLMPYOHV2KZ7IXFO32D3WRWNMEODD5SFKDL3H4IT7VDE67",
+      timestamp: 1794664424,
+    });
+  });
+
   it("refuses a registry record in its place", () => {
     expect(() => decodeMilestone(xdr.ScVal.fromXDR(XDR.nodeQdit, "base64"))).toThrow(/get_milestone_status/);
     expect(() => decodeMilestone(xdr.ScVal.fromXDR(XDR.document, "base64"))).toThrow(/get_milestone_status/);

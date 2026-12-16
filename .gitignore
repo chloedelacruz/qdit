@@ -101,3 +101,6 @@ web/scripts/demo/wallets.mjs
 # Feedback write-up, kept local for now. Removed from history deliberately —
 # untrack rather than delete, so it stays available to re-add.
 docs/feedback-iteration.md
+
+# scripts/self-run.sh: the patched Supabase copy and the run evidence
+/.self-run/

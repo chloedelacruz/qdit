@@ -208,7 +208,7 @@ function contractErrorCode(message: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new RegistryReadError("timeout", `no answer within ${ms} ms`)), ms);
@@ -311,7 +311,7 @@ export function decodeNode(value: xdr.ScVal): RegistryNode {
   };
 }
 
-/** `MilestoneRecord`, less its ids. */
+/** `MilestoneRecord` of either `milestone_proof` contract, less its ids and approvers. */
 export function decodeMilestone(value: xdr.ScVal): ChainMilestone {
   const fields = record(scValToNative(value), "get_milestone_status");
   const tag = Array.isArray(fields.status) ? fields.status[0] : undefined;
@@ -322,10 +322,13 @@ export function decodeMilestone(value: xdr.ScVal): ChainMilestone {
   if (!(hash instanceof Uint8Array) || hash.length !== 32) {
     throw new RegistryReadError("decode", "get_milestone_status: proof_hash is not 32 bytes");
   }
-  // The ids are checked too, so a value of another shape that happens to
-  // carry a status and a version is not taken for a record.
-  text(fields.project_id, "get_milestone_status", "project_id");
-  text(fields.milestone_id, "get_milestone_status", "milestone_id");
+  // Something only a record has is checked too, so a value of another shape
+  // that happens to carry a status and a version is not taken for one: the
+  // ids in v1, the approvers in v2, whose record has no ids.
+  if (!Array.isArray(fields.approvers)) {
+    text(fields.project_id, "get_milestone_status", "project_id");
+    text(fields.milestone_id, "get_milestone_status", "milestone_id");
+  }
   return {
     status: tag as ChainMilestoneStatus,
     version: u32(fields.version, "get_milestone_status", "version"),
@@ -775,10 +778,10 @@ export const FRESH_REUSE_MS = 5_000;
 const CACHE_LIMIT = 500;
 
 /** `fresh`: the read was asked for with `fresh`, so it is no older than the request that wanted one. */
-type Cached = { at: number; read: RegistryRead | MilestoneRead; fresh: boolean };
+type Cached = { at: number; read: { ok: boolean }; fresh: boolean };
 const cache = new Map<string, Cached>();
 /** Reads still on the wire, so two callers asking for one record send one request. */
-const inflight = new Map<string, Promise<RegistryRead | MilestoneRead>>();
+const inflight = new Map<string, Promise<{ ok: boolean }>>();
 
 /** Empties the read cache. For tests. */
 export function clearRegistryCache(): void {
@@ -793,7 +796,7 @@ export function clearRegistryCache(): void {
  * is shared either way: it was sent after the cache missed, so it is no
  * cached answer.
  */
-async function cached<T extends RegistryRead | MilestoneRead>(
+export async function cached<T extends { ok: boolean }>(
   key: string,
   now: number,
   read: () => Promise<T>,

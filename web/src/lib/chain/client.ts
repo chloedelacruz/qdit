@@ -4,6 +4,7 @@ import { Address, Networks, TransactionBuilder, rpc, scValToNative, xdr } from "
 import type { Result } from "@stellar/stellar-sdk/contract";
 
 import { Client as MilestoneProofClient } from "@/lib/chain/bindings";
+import { Client as MilestoneProofV2Client, Errors as V2_ERRORS } from "@/lib/chain/bindings-v2";
 import { SOROBAN_RPC_URL, type StellarNetwork } from "@/lib/stellar";
 
 /**
@@ -80,24 +81,40 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 export type ChainConfig = {
   contractId: string;
   network: StellarNetwork;
+  /** Set only for `milestone_proof_v2`. */
+  version?: 2;
 };
 
-/** The contract this deployment anchors against, or null if unconfigured. */
-export function chainConfig(): ChainConfig | null {
-  const contractId = process.env.NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID?.trim();
+/** `projects.chain_version`: 1 is `milestone_proof`, 2 is `milestone_proof_v2`. */
+export type ChainVersion = 1 | 2;
+
+/**
+ * This deployment's contract for a project's `chain_version`, or null if that
+ * contract is not configured. Pass the project's own version whenever there is
+ * a project: the two contracts never stand in for each other.
+ */
+export function chainConfig(version: ChainVersion = 1): ChainConfig | null {
+  // Spelled out, not looked up by name: Next inlines NEXT_PUBLIC_* only then.
+  const contractId = (
+    version === 2
+      ? process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID
+      : process.env.NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID
+  )?.trim();
   if (!contractId) return null;
 
   const network =
     process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
-  return { contractId, network };
+  if (version === 1) return { contractId, network };
+  // v2 is on Testnet only; a Mainnet deployment has no v2 to offer.
+  return network === "testnet" ? { contractId, network, version } : null;
 }
 
 export function rpcServer(network: StellarNetwork): rpc.Server {
   return new rpc.Server(SOROBAN_RPC_URL[network]);
 }
 
-function contractClient(config: ChainConfig, publicKey: string): MilestoneProofClient {
-  return new MilestoneProofClient({
+function contractClient(config: ChainConfig, publicKey: string): MilestoneProofClient | MilestoneProofV2Client {
+  return new (config.version === 2 ? MilestoneProofV2Client : MilestoneProofClient)({
     contractId: config.contractId,
     networkPassphrase: NETWORK_PASSPHRASE[config.network],
     rpcUrl: SOROBAN_RPC_URL[config.network],
@@ -111,7 +128,11 @@ export type ChainMethod =
   | "create_project_ref"
   | "submit_milestone_proof"
   | "approve_milestone"
-  | "reject_milestone";
+  | "reject_milestone"
+  // Only on milestone_proof_v2.
+  | "create_project"
+  | "add_member"
+  | "set_threshold";
 
 export type BuildRequest = {
   config: ChainConfig;
@@ -180,7 +201,7 @@ export async function buildUnsigned(request: BuildRequest): Promise<Unsigned> {
    * what makes it mean anything.
    */
   if (assembled.simulation && rpc.Api.isSimulationError(assembled.simulation)) {
-    throw new Error(simulationFailure(assembled));
+    throw new Error(simulationFailure(assembled, request.config.version));
   }
 
   return { xdr: assembled.toXDR(), feeStroops: assembled.built?.fee ?? null };
@@ -222,7 +243,14 @@ const CONTRACT_ERROR_DOCS: Record<string, string> = {
  * at all (a host failure, an unfunded source, expired state), and there the
  * raw simulation text is the only description available.
  */
-function simulationFailure(assembled: AssembledWrite): string {
+function simulationFailure(assembled: AssembledWrite, version?: 2): string {
+  // v2's bindings name every code, so its errors need no list kept in step.
+  if (version === 2 && assembled.simulation && rpc.Api.isSimulationError(assembled.simulation)) {
+    const code = Number(/Error\(Contract, #(\d+)\)/.exec(assembled.simulation.error)?.[1]);
+    const known = (V2_ERRORS as Record<number, { message: string } | undefined>)[code];
+    return known?.message ?? assembled.simulation.error;
+  }
+
   try {
     const outcome = assembled.result;
     if (outcome.isErr()) {

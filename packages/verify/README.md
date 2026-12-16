@@ -61,6 +61,7 @@ npx @qdit/verify replay --compare --out snapshot.json
 | `milestone --project <id> --milestone <id> [--hash <hex>] [--version <n>]` | `verifyMilestone`: Approved on chain, at this hash and version when given |
 | `proof <file> [--offline]` | `verifyInclusion` on a proof file, or the one a `qdit-batch` certificate carries, against the root stored on chain. `--offline` only checks that the file agrees with itself, which a forged file also does, so it exits 1 even when `ok` is true |
 | `replay [--from-ledger <n>] [--to-ledger <n>] [--out <file>] [--compare [--allow-incomplete]]` | `replay`, and with `--compare` also `compareWithContract`. `--compare` passes only on a complete snapshot; `--allow-incomplete` accepts one with gaps and compares what it has |
+| `archive --out <file> [--from-ledger <n>]` | Nothing: it saves the contract's events before the RPC drops them, continuing the file if it exists |
 
 Every command takes `--contract <C…>` (default: the current qdit deployment,
 `CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB`; a contract you name is
@@ -72,7 +73,7 @@ The result is JSON on stdout, always. A check that can't run prints
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Verified (for `replay` without `--compare`: the snapshot was written; check `complete`) |
+| 0 | Verified (for `replay` without `--compare`: the snapshot was written; check `complete`. For `archive`: the file is up to date; check `gaps`) |
 | 1 | Not verified: the check ran and failed, `--compare` found a difference or an incomplete snapshot, or `proof --offline` (never more than consistent) |
 | 2 | Usage error: bad arguments, a malformed file, another network, or a contract that isn't a known v2 deployment |
 | 3 | Network or RPC error |
@@ -134,6 +135,13 @@ and a project whose creation fell outside the window is marked `complete: false`
 not compared. A project with no event left in the window doesn't appear at all. To keep
 a full history, run `replay` within a week of the writes and keep the snapshot, or point
 `rpcUrl` at an RPC with a longer retention.
+
+**`archive`** keeps that history yourself. Each run reads from the last saved ledger to
+the latest one and adds the new events, as the raw XDR the RPC served, with the ledger
+range, the time and a SHA-256 checksum of the file. Run it more often than once a week:
+ledgers that have already left the window are listed in `gaps`, not skipped silently. The
+checksum catches a damaged file. It is not a signature, so keep the file somewhere that
+records its history, such as git. Added after 0.1.0; not on npm yet.
 
 ## Which contract
 

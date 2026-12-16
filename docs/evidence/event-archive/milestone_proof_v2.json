@@ -1,0 +1,27 @@
+{
+  "format": "qdit-event-archive/v1",
+  "network": "testnet",
+  "contractId": "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB",
+  "captures": [
+    {
+      "fromLedger": 6153480,
+      "toLedger": 6274439,
+      "capturedAt": "2026-12-16T04:37:37.573Z",
+      "eventCount": 0
+    },
+    {
+      "fromLedger": 6274440,
+      "toLedger": 6274443,
+      "capturedAt": "2026-12-16T04:37:51.195Z",
+      "eventCount": 0
+    }
+  ],
+  "gaps": [
+    {
+      "fromLedger": 5728090,
+      "toLedger": 6153479
+    }
+  ],
+  "events": [],
+  "checksum": "a42ea4aa5f2110ad5f8cec7ab5ca0fd86f34ecd6980dd03cf141ebafbe203af7"
+}

@@ -3,6 +3,7 @@
 import { startTransition, useOptimistic, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ContractChoice } from "@/components/contract-choice";
 import { Field, FieldRow, FormDialog, SelectField } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,7 @@ import {
   createRegisteredProject,
   prepareNewProjectRegistration,
 } from "@/lib/chain/actions";
+import { joinRoster, readContractChoice } from "@/lib/chain/join-roster";
 import {
   runRegistration,
   type RegistrationOutcome,
@@ -381,17 +383,19 @@ function notCreatedMessage(outcome: Exclude<RegistrationOutcome, { kind: "submit
   }
 }
 
-type CreateStage = "idle" | RegistrationStage;
+type CreateStage = "idle" | RegistrationStage | "roster";
 
 const SUBMIT_LABEL: Record<CreateStage, string> = {
   idle: "Create project",
   wallet: "Waiting for your wallet…",
   submitting: "Creating project…",
+  roster: "Adding you to the roster…",
 };
 
 export function CreateProjectDialog({
   label = "New project",
   anchoring = false,
+  teamApprovals = false,
 }: {
   label?: string;
   /**
@@ -399,6 +403,8 @@ export function CreateProjectDialog({
    * creating a project registers it on chain in the same step (QDIT-36).
    */
   anchoring?: boolean;
+  /** Whether it also has a `milestone_proof_v2` contract to offer (QDIT-82). */
+  teamApprovals?: boolean;
 }) {
   // The slug is derived from the name until the user edits it themselves —
   // after that it is theirs, and retyping the name must not overwrite it.
@@ -461,13 +467,15 @@ export function CreateProjectDialog({
     const parsed = projectSchema.safeParse(projectFormValues(formData));
     if (!parsed.success) return { fieldErrors: fieldErrorsOf(parsed.error) };
 
+    const choice = readContractChoice(formData);
+    const chooserContainer = walletSlot.current ?? undefined;
     let projectId = "";
     busy.current = true;
     const outcome = await runRegistration(
       APP_NETWORK,
       {
         prepare: async (signer) => {
-          const prepared = await prepareNewProjectRegistration(signer);
+          const prepared = await prepareNewProjectRegistration(signer, choice.version);
           if (prepared.ok && prepared.data.projectId) projectId = prepared.data.projectId;
           return prepared;
         },
@@ -478,11 +486,21 @@ export function CreateProjectDialog({
         },
       },
       {
-        chooserContainer: walletSlot.current ?? undefined,
+        chooserContainer,
         // In a transition because the later stages arrive after an await.
         onStage: (next) => startTransition(() => setStage(next)),
       },
     );
+    // On v2 the owner signs once more, to join the roster. The project exists
+    // by now, so a problem here is a warning and never undoes it.
+    let rosterProblem: string | null = null;
+    if (choice.version === 2 && outcome.kind === "submitted") {
+      const { ok, pending, error } = outcome.result;
+      if (ok && !pending && !error) {
+        startTransition(() => setStage("roster"));
+        rosterProblem = await joinRoster(APP_NETWORK, projectId, choice.role, { chooserContainer });
+      }
+    }
     busy.current = false;
 
     if (outcome.kind !== "submitted") {
@@ -498,15 +516,23 @@ export function CreateProjectDialog({
     }
 
     setOfferSkip(false);
-    if (result.pending) {
-      toast.message("Still confirming on chain", {
-        description:
-          "The project is created. Its registration is on the network and is saved once it confirms. If the project page doesn't show it shortly, use Register on chain there.",
-        duration: 10_000,
-      });
-    } else if (result.error) {
-      toast.warning(result.error);
-    }
+    // After FormDialog's "Project created", which would otherwise cover it.
+    setTimeout(() => {
+      if (result.pending) {
+        toast.message("Still confirming on chain", {
+          description:
+            "The project is created. Its registration is on the network and is saved once it confirms. If the project page doesn't show it shortly, use Register on chain there.",
+          duration: 10_000,
+        });
+      } else if (result.error) {
+        toast.warning(result.error);
+      } else if (rosterProblem) {
+        toast.warning("You are not on the project's chain roster yet", {
+          description: `${rosterProblem} Use Add yourself on the project page to finish.`,
+          duration: 10_000,
+        });
+      }
+    });
     return result;
   }
 
@@ -556,11 +582,13 @@ export function CreateProjectDialog({
 
           <ProjectCommonFields state={state} />
 
+          {anchoring && teamApprovals ? <ContractChoice /> : null}
           {anchoring ? (
             <p className="text-xs text-muted-foreground">
-              Your wallet asks you to confirm before the project is created. The
-              account you sign with is the only one that can approve or reject
-              its milestones on chain.
+              Your wallet asks you to confirm before the project is created.
+              {teamApprovals
+                ? null
+                : " The account you sign with is the only one that can approve or reject its milestones on chain."}
             </p>
           ) : null}
 
