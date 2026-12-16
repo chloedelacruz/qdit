@@ -311,7 +311,7 @@ export function decodeNode(value: xdr.ScVal): RegistryNode {
   };
 }
 
-/** `MilestoneRecord`, less its ids. */
+/** `MilestoneRecord` of either `milestone_proof` contract, less its ids and approvers. */
 export function decodeMilestone(value: xdr.ScVal): ChainMilestone {
   const fields = record(scValToNative(value), "get_milestone_status");
   const tag = Array.isArray(fields.status) ? fields.status[0] : undefined;
@@ -322,10 +322,13 @@ export function decodeMilestone(value: xdr.ScVal): ChainMilestone {
   if (!(hash instanceof Uint8Array) || hash.length !== 32) {
     throw new RegistryReadError("decode", "get_milestone_status: proof_hash is not 32 bytes");
   }
-  // The ids are checked too, so a value of another shape that happens to
-  // carry a status and a version is not taken for a record.
-  text(fields.project_id, "get_milestone_status", "project_id");
-  text(fields.milestone_id, "get_milestone_status", "milestone_id");
+  // Something only a record has is checked too, so a value of another shape
+  // that happens to carry a status and a version is not taken for one: the
+  // ids in v1, the approvers in v2, whose record has no ids.
+  if (!Array.isArray(fields.approvers)) {
+    text(fields.project_id, "get_milestone_status", "project_id");
+    text(fields.milestone_id, "get_milestone_status", "milestone_id");
+  }
   return {
     status: tag as ChainMilestoneStatus,
     version: u32(fields.version, "get_milestone_status", "version"),
