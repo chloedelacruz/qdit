@@ -16,6 +16,8 @@ export {
   VerifyError,
 } from "./chain.ts";
 export type { ChainOptions, RpcLike, VerifyErrorCode } from "./chain.ts";
+export { archiveEvents, parseArchive, ARCHIVE_FORMAT } from "./archive.ts";
+export type { ArchivedEvent, ArchiveOptions, EventArchive, LedgerRange } from "./archive.ts";
 export { compareWithContract, decodeEvent, foldEvents, replay, KNOWN_V2_DEPLOY_LEDGERS, SNAPSHOT_FORMAT } from "./replay.ts";
 export type {
   ContractComparison,
