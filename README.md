@@ -1262,6 +1262,7 @@ simply do not render, which is how CI builds it.
 | `NEXT_PUBLIC_SITE_URL` | `http://127.0.0.1:3000` locally |
 | `NEXT_PUBLIC_STELLAR_NETWORK` | `testnet` |
 | `NEXT_PUBLIC_MILESTONE_PROOF_CONTRACT_ID` | deployed contract id, or empty to disable anchoring |
+| `NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID` | deployed `milestone_proof_v2` id (Testnet only), or empty to keep v2 off |
 | `SUPABASE_SECRET_KEY` | server-only; required for wallet sign-in |
 | `STELLAR_AUTH_SERVER_SECRET` | server-only; signs the SEP-10 challenge. An ordinary keypair, generated once and never funded |
 | `CRON_SECRET` | server-only; bearer secret for `/api/cron/deliver-webhooks` (webhooks to doqtri). A pg_cron job calls the route every minute with it, reading the URL and this value from Vault (`qdit_deliver_webhooks_url`, `qdit_cron_secret`); Vercel Cron calls it once a day as a backstop. See `web/.env.example` |
@@ -1364,6 +1365,9 @@ stellar contract bindings typescript --network testnet \
 cp /tmp/qdit-bindings/src/index.ts web/src/lib/chain/bindings.ts
 ```
 
+`bindings-v2.ts` is a copy of `packages/milestone-proof-v2-bindings/src/index.ts`, and a
+test fails if the two differ. Regenerate it there, then copy it over.
+
 ---
 
 ## CI
@@ -1392,6 +1396,12 @@ scripts/ci-local.sh --all        # or name jobs: scripts/ci-local.sh web databas
 ```
 
 `git push --no-verify` skips it; don't, unless the branch is going nowhere near `main`.
+
+`scripts/self-run.sh` drives the whole app unattended, against a local Supabase stack
+instead of production: people sign up with throwaway Testnet wallets, register a project,
+anchor and approve a milestone, and read its public proof. It needs Docker. Screenshots and
+transaction hashes go to `.self-run/evidence/`; `scripts/self-run.sh stop` deletes the stack.
+It never runs on CI either.
 
 The Playwright suite runs **only on a local machine, never on CI**, with
 `npm run test:e2e` from `web/`. There is no workflow for it, on any trigger, and none should

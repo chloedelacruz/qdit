@@ -396,8 +396,9 @@ export type ProjectRow = {
   milestoneCount: number;
   openMilestoneCount: number;
   progress: number;
-  /** `create_project_ref` transaction, or null if never registered. */
+  /** `create_project_ref` (v1) or `create_project` (v2) transaction, or null if never registered. */
   chainRegistration: {
+    version: 1 | 2;
     contractId: string;
     network: StellarNetwork;
     ownerAddress: string;
@@ -414,7 +415,7 @@ export type ProjectRow = {
 const PROJECT_SELECT = `
   id, owner_id, slug, name, description, status, repo_url, demo_url, docs_url, updated_at,
   public_proofs,
-  chain_contract_id, chain_network, chain_owner_address, chain_registered_tx, chain_registered_at,
+  chain_version, chain_contract_id, chain_network, chain_owner_address, chain_registered_tx, chain_registered_at,
   tasks(count),
   done:tasks(count),
   milestones(count),
@@ -434,6 +435,7 @@ type ProjectRecord = {
   docs_url: string | null;
   updated_at: string;
   public_proofs: boolean;
+  chain_version: 1 | 2;
   chain_contract_id: string | null;
   chain_network: StellarNetwork | null;
   chain_owner_address: string | null;
@@ -486,6 +488,7 @@ function toProject(row: ProjectRecord): ProjectRow {
     // check settles it.
     chainRegistration: row.chain_contract_id
       ? {
+          version: row.chain_version,
           contractId: row.chain_contract_id,
           network: row.chain_network ?? "testnet",
           ownerAddress: row.chain_owner_address ?? "",
@@ -1684,6 +1687,9 @@ export type PublicProof = {
    * it.
    */
   docSource?: PublicDocSource;
+  /** Only for a project on `milestone_proof_v2` (QDIT-81), with the id it is registered under. */
+  chainVersion?: 2;
+  projectId?: string;
 };
 
 /**

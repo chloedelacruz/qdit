@@ -1,15 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { ContractChoice } from "@/components/contract-choice";
 import { HashLink } from "@/components/hash-link";
 import { DisabledReason, Hint, InfoBubble } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
   prepareProjectRegistration,
   submitProjectRegistration,
 } from "@/lib/chain/actions";
+import { joinRoster, readContractChoice } from "@/lib/chain/join-roster";
 import { runRegistration } from "@/lib/chain/register-project";
 import { ICON } from "@/lib/icons";
 import type { StellarNetwork } from "@/lib/stellar";
@@ -25,33 +36,53 @@ import { FundTestnetButton } from "@/components/wallet/fund-testnet-button";
  * an approval or rejection from afterwards**, regardless of what
  * `project_members` says later. Registering with the wrong wallet is not
  * something a role change can fix.
+ *
+ * With `milestone_proof_v2` configured the owner first picks the contract
+ * (QDIT-82). On v2 they sign twice, and the registration stands on its own: if
+ * the second signature doesn't happen, `ChainRoster` offers it again.
  */
 export function ProjectChainRegistration({
   projectId,
   network,
   registration,
   isOwner,
+  teamApprovals = false,
+  teamBlocked,
 }: {
   projectId: string;
   network: StellarNetwork;
   registration: {
+    version: 1 | 2;
     contractId: string;
     ownerAddress: string;
     txHash: string;
   } | null;
   isOwner: boolean;
+  /** Whether this deployment has a `milestone_proof_v2` contract to offer. */
+  teamApprovals?: boolean;
+  /** Why this project can't use it, when it can't. */
+  teamBlocked?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [unfunded, setUnfunded] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const walletSlot = useRef<HTMLDivElement>(null);
 
-  function register() {
+  function register(choice: ReturnType<typeof readContractChoice> = { version: 1 }) {
     setUnfunded(null);
 
     startTransition(async () => {
-      const outcome = await runRegistration(network, {
-        prepare: (signer) => prepareProjectRegistration(projectId, signer),
-        submit: (signedXdr) => submitProjectRegistration(projectId, signedXdr),
-      });
+      // Set only inside the dialog, which blocks clicks on anything outside it.
+      const chooserContainer = walletSlot.current ?? undefined;
+      const outcome = await runRegistration(
+        network,
+        {
+          prepare: (signer) => prepareProjectRegistration(projectId, signer, choice.version),
+          submit: (signedXdr) => submitProjectRegistration(projectId, signedXdr, choice.version),
+        },
+        { chooserContainer },
+      );
+      if (outcome.kind === "unfunded") setChoosing(false);
 
       switch (outcome.kind) {
         case "submitted": {
@@ -68,6 +99,16 @@ export function ProjectChainRegistration({
                 "Registration is saved once it confirms. If it doesn't appear shortly, register again — a landed one is recognised, not duplicated.",
               duration: 10_000,
             });
+          } else if (choice.version === 2) {
+            const problem = await joinRoster(network, projectId, choice.role, { chooserContainer });
+            if (problem) {
+              toast.warning("Project registered, but you are not on its roster yet", {
+                description: `${problem} Use Add yourself on this page to finish.`,
+                duration: 10_000,
+              });
+            } else {
+              toast.success("Project registered on chain");
+            }
           } else {
             toast.success("Project registered on chain");
           }
@@ -97,7 +138,13 @@ export function ProjectChainRegistration({
           On chain
         </span>
         <HashLink value={registration.contractId} kind="contract" network={network} />
-        <Hint label="Owner account — the only one that can approve or reject on chain">
+        <Hint
+          label={
+            registration.version === 2
+              ? "Owner account — the only one that can change the roster and the approvals needed"
+              : "Owner account — the only one that can approve or reject on chain"
+          }
+        >
           <button
             type="button"
             aria-label="Owner account"
@@ -147,10 +194,44 @@ export function ProjectChainRegistration({
           <ICON.unregistered className="size-3.5 text-warning" aria-hidden />
           Not on chain
         </span>
-        <Button variant="outline" size="sm" onClick={register} disabled={pending}>
-          {pending ? <ICON.spinner className="animate-spin" aria-hidden /> : <ICON.anchor aria-hidden />}
-          Register on chain
-        </Button>
+        {teamApprovals ? (
+          // Not closable while the wallet is asking: see CreateProjectDialog.
+          <Dialog open={choosing} onOpenChange={(next) => (next || !pending) && setChoosing(next)}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm">
+                <ICON.anchor aria-hidden />
+                Register on chain
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  register(readContractChoice(new FormData(event.currentTarget)));
+                }}
+                className="space-y-4"
+              >
+                <DialogHeader>
+                  <DialogTitle>Register on chain</DialogTitle>
+                  <DialogDescription>Choose once. A registered project keeps its contract.</DialogDescription>
+                </DialogHeader>
+                <ContractChoice teamBlocked={teamBlocked} />
+                <div ref={walletSlot} data-slot="wallet-chooser" />
+                <DialogFooter>
+                  <Button type="submit" disabled={pending}>
+                    {pending ? <ICON.spinner className="animate-spin" aria-hidden /> : null}
+                    Sign and register
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        ) : (
+          <Button variant="outline" size="sm" onClick={() => register()} disabled={pending}>
+            {pending ? <ICON.spinner className="animate-spin" aria-hidden /> : <ICON.anchor aria-hidden />}
+            Register on chain
+          </Button>
+        )}
         {explainer}
       </div>
       {unfunded ? (

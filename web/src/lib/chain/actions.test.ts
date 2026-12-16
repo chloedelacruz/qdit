@@ -459,6 +459,37 @@ describe("prepareMilestoneAnchor", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+/* A project on milestone_proof_v2 (QDIT-80)                                  */
+/* -------------------------------------------------------------------------- */
+
+describe("a v2 project", () => {
+  const V2 = "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB";
+  beforeEach(() => world({ chain_version: 2, chain_contract_id: V2 }));
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID;
+  });
+
+  it("never reaches the v1 contract: prepare, submit and reconcile refuse it", async () => {
+    process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID = V2;
+    const results = [
+      await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET),
+      await actions.submitMilestoneAnchor(MILESTONE, "submit", "SIGNED", "f".repeat(64)),
+      await actions.reconcileMilestoneAnchor(MILESTONE, "submit", "a".repeat(64), "f".repeat(64)),
+    ];
+    for (const result of results) expect((result as { error?: string }).error).toContain("on the v2 contract");
+    expect(buildUnsigned).not.toHaveBeenCalled();
+    expect(submitSigned).not.toHaveBeenCalled();
+    expect(reconcileHash).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.op === "insert")).toBe(false);
+  });
+
+  it("with v2 off, is not configured, though v1 is", async () => {
+    const result = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(!result.ok && result.error).toContain("not configured");
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /* submitMilestoneAnchor / reconcileMilestoneAnchor                           */
 /* -------------------------------------------------------------------------- */
 

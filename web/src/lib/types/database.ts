@@ -84,6 +84,8 @@ export type Database = {
           chain_network: Database['public']['Enums']['stellar_network'] | null
           chain_owner_address: string | null
           chain_registered_tx: string | null
+          /** Which contract the project anchors on: 1 milestone_proof, 2 milestone_proof_v2. */
+          chain_version: 1 | 2
           chain_registered_at: string | null
           /** Publishes this project's milestone proofs to anyone with a link. */
           public_proofs: boolean
@@ -110,6 +112,7 @@ export type Database = {
           chain_owner_address?: string | null
           chain_registered_tx?: string | null
           chain_registered_at?: string | null
+          chain_version?: 1 | 2
           public_proofs?: boolean
           created_at?: string
           updated_at?: string
@@ -129,6 +132,7 @@ export type Database = {
           chain_owner_address?: string | null
           chain_registered_tx?: string | null
           chain_registered_at?: string | null
+          chain_version?: 1 | 2
           public_proofs?: boolean
           created_at?: string
           updated_at?: string
