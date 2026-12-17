@@ -26,6 +26,7 @@ import {
   type MilestoneStatus,
 } from "@/lib/constants";
 import { parseClientId } from "@/lib/auth/oauth-grants";
+import { openInvite } from "@/lib/invites/send";
 import type { EntryCheck } from "@/lib/hackathon/types";
 import { createClient } from "@/lib/supabase/server";
 import { getUser } from "@/lib/supabase/server";
@@ -61,6 +62,12 @@ export type ActionState = {
    * `checkHackathonEntry`; never with `ok`, so the dialog stays open on it.
    */
   entryCheck?: EntryCheck;
+  /**
+   * An invite that was just opened or sent again, with its link. The link is
+   * shown this once: only a hash of it is stored. `delivery` says whether it
+   * was also emailed.
+   */
+  invite?: { email: string; link: string; delivery: "sent" | "off" | "failed" };
 };
 
 function toFieldErrors(error: ZodError): ActionState {
@@ -801,10 +808,14 @@ export async function addProjectMember(
 }
 
 /**
- * Adds someone by username, email address or wallet address — including someone
- * the caller has never shared a project with.
+ * Adds someone by username or wallet address — including someone the caller has
+ * never shared a project with — or invites them by email address.
  *
- * The resolution happens inside one of three SECURITY DEFINER functions,
+ * An email address is always an invite, even when an account uses it. Adding
+ * that account at once would tell the admin it exists, and qdit does not answer
+ * that about somebody's address (see `lib/invites/send.ts`).
+ *
+ * The other two resolve inside one of two SECURITY DEFINER functions,
  * because RLS makes a stranger's `profiles` row invisible to every query this
  * client is allowed to make — there is no id to insert. Each of them authorizes
  * the caller as an admin of the target project *before* it looks the identifier
@@ -849,9 +860,16 @@ export async function addProjectMemberByIdentifier(
 
   const supabase = await createClient();
 
-  // One call per shape. The argument names differ, so this is a switch rather
-  // than a lookup table — and a table would have to be typed as the union of
-  // three Args shapes to satisfy the generated client anyway.
+  if (subject.kind === "email") {
+    const result = await openInvite(supabase, {
+      projectId: parsed.data.projectId,
+      email: subject.value,
+      role: parsed.data.role,
+    });
+    if (result.ok) revalidateAll();
+    return result;
+  }
+
   const { error } =
     subject.kind === "wallet"
       ? await supabase.rpc("add_project_member_by_wallet", {
@@ -859,17 +877,11 @@ export async function addProjectMemberByIdentifier(
           p_address: subject.value,
           p_role: parsed.data.role,
         })
-      : subject.kind === "email"
-        ? await supabase.rpc("add_project_member_by_email", {
-            p_project_id: parsed.data.projectId,
-            p_email: subject.value,
-            p_role: parsed.data.role,
-          })
-        : await supabase.rpc("add_project_member_by_username", {
-            p_project_id: parsed.data.projectId,
-            p_username: subject.value,
-            p_role: parsed.data.role,
-          });
+      : await supabase.rpc("add_project_member_by_username", {
+          p_project_id: parsed.data.projectId,
+          p_username: subject.value,
+          p_role: parsed.data.role,
+        });
 
   if (error) {
     // 42501 insufficient_privilege — not an admin of this project.
@@ -882,9 +894,8 @@ export async function addProjectMemberByIdentifier(
     // app even understood which of the three they typed.
     if (error.code === "P0002") {
       const missing = {
-        wallet: "No qdit account has linked that wallet address.",
-        email: "No qdit account uses that email. They need to sign up first.",
-        username: "No qdit account uses that username.",
+        wallet: "No qdit account has linked that wallet address. Invite them by email instead.",
+        username: "No qdit account uses that username. Invite them by email instead.",
       } as const;
 
       return { fieldErrors: { identifier: missing[subject.kind] } };

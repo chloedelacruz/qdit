@@ -418,7 +418,9 @@ select throws_ok(
 );
 select throws_ok(
   $$ select public.add_project_member_by_email('b0000000-0000-4000-8000-000000000001', 'oauth-guest@qdit.test', 'member') $$,
-  '42501', 'Apps connected through OAuth cannot do this.',
+  -- No session may call it since 20261217060000_project_invites.sql, so Postgres
+  -- refuses before the function's own check.
+  '42501', null,
   'oauth: add_project_member_by_email refuses'
 );
 select throws_ok(

@@ -148,6 +148,33 @@ export type Database = {
         ]
       }
 
+      /** Read by project admins. Written only by the `*_project_invite` functions. */
+      project_invites: {
+        Row: {
+          id: string
+          project_id: string
+          email: string
+          role: Database['public']['Enums']['member_role']
+          invited_by: string | null
+          created_at: string
+          sent_at: string
+          expires_at: string
+          accepted_at: string | null
+          accepted_by: string | null
+          cancelled_at: string | null
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: [
+          {
+            foreignKeyName: 'project_invites_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'projects'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       project_members: {
         Row: {
           project_id: string
@@ -1346,22 +1373,59 @@ export type Database = {
         Returns: number
       }
       /**
-       * Resolves an email to a user and adds them to a project in one call.
-       * Raises rather than returning a failure: 42501 when the caller is not an
-       * admin of `p_project_id`, P0002 when no account uses the address, 23505
-       * when they are already a member.
+       * Opens an invite for an address, whether or not an account uses it, and
+       * returns its id. `p_token_hash` is the hex SHA-256 of the link's secret.
+       * Raises 42501 when the caller is not an admin of `p_project_id`, 22023
+       * for a bad address, 23505 when that address has an open invite, 54000
+       * past the daily limit.
        */
-      add_project_member_by_email: {
+      create_project_invite: {
         Args: {
           p_project_id: string
           p_email: string
           p_role: Database['public']['Enums']['member_role']
+          p_token_hash: string
         }
         Returns: string
       }
       /**
-       * The same, resolving a Stellar address through `profiles.wallet_address`.
-       * Adds 22023 to the raised set, for an argument that is not an address.
+       * Gives an open or expired invite a new secret and 14 more days. Raises
+       * P0002 when there is no such invite for the caller, 55000 when it is
+       * accepted or cancelled, 55P03 within a minute of the last send, 54000
+       * past the daily limit.
+       */
+      resend_project_invite: {
+        Args: { p_invite_id: string; p_token_hash: string }
+        Returns: {
+          project_id: string
+          email: string
+          role: Database['public']['Enums']['member_role']
+        }[]
+      }
+      /** Raises P0002 when there is no such invite for the caller, 55000 when it was accepted. */
+      cancel_project_invite: {
+        Args: { p_invite_id: string }
+        Returns: undefined
+      }
+      /** What the invite page shows, for callers with no account too. Null for an unknown secret. */
+      project_invite_by_token: {
+        Args: { p_token: string }
+        Returns: Json
+      }
+      /**
+       * Adds the caller to the project, once, and returns its slug. Raises P0002
+       * for an unknown secret and 55000 for an invite that is no longer open.
+       */
+      accept_project_invite: {
+        Args: { p_token: string }
+        Returns: string
+      }
+      /**
+       * Resolves a Stellar address through `profiles.wallet_address` and adds
+       * that account to a project in one call. Raises rather than returning a
+       * failure: 42501 when the caller is not an admin of `p_project_id`, P0002
+       * when no account linked the address, 23505 when they are already a
+       * member, 22023 for an argument that is not an address.
        */
       add_project_member_by_wallet: {
         Args: {
