@@ -7,6 +7,7 @@ import { AnchorBadge } from "@/components/milestone-anchor";
 import { StatusBadge } from "@/components/status-badge";
 import { TaskStatusMenu } from "@/components/task-status-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import type { ProjectInvite } from "@/lib/invites/view";
 import { cn } from "@/lib/utils";
 import {
   DEPLOYMENT_STATUS,
@@ -659,6 +660,50 @@ export function MemberListRow({
     </ListRow>
   );
 }
+
+/**
+ * Somebody who was invited and has not joined yet. The same line as a member's,
+ * with the address where the name will be.
+ */
+export function InviteListRow({
+  invite,
+  actions,
+}: {
+  invite: ProjectInvite;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <ListRow>
+      <div className={LINE}>
+        <div className={LINES}>
+          <div className={TITLE_LINE}>
+            <span className="min-w-0 flex-1 truncate">{invite.email}</span>
+            <StatusBadge
+              dot={false}
+              state={{ label: MEMBER_ROLE[invite.role].label, tone: ROLE_TONE[invite.role] }}
+              className="shrink-0 @md:order-1"
+            />
+          </div>
+
+          <div className={META_LINE}>
+            <RowMeta
+              className={cn("min-w-0 @md:shrink-0", invite.status !== "waiting" && "text-warning")}
+              items={[INVITE_STATUS[invite.status](invite.expiresAt.slice(0, 10))]}
+            />
+          </div>
+        </div>
+
+        {actions}
+      </div>
+    </ListRow>
+  );
+}
+
+const INVITE_STATUS: Record<ProjectInvite["status"], (date: string) => string> = {
+  waiting: (date) => `Expires ${date}`,
+  expired: (date) => `Expired ${date}, send it again`,
+  "sender-left": () => "Its sender isn't an admin any more, send it again",
+};
 
 /** Owner and admin carry weight; the rest are quiet. */
 const ROLE_TONE: Record<MemberRole, Tone> = {

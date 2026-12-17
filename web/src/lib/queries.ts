@@ -26,6 +26,7 @@ import {
 } from "@/lib/doqtri-doc-card";
 import { doqtriOrigin, isDoqtriDocUrl, publicDocLink } from "@/lib/doqtri-origin";
 import type { Filters } from "@/lib/filters";
+import { inviteStatus, type ProjectInvite } from "@/lib/invites/view";
 import { isMilestoneAnchorStale } from "@/lib/milestone-hash";
 import { docUrlHost } from "@/lib/plan-docs";
 import { readPublicNodeId } from "@/lib/public-node";
@@ -265,6 +266,35 @@ export async function listProjectMembers(projectId: string): Promise<ProjectMemb
   return rows.sort(
     (a, b) => ROLE_RANK[b.role] - ROLE_RANK[a.role] || a.name.localeCompare(b.name),
   );
+}
+
+/**
+ * The invites nobody has accepted yet, newest first.
+ *
+ * RLS returns none to anyone who is not an admin of the project. Expired ones
+ * are included: they are exactly the ones somebody should send again.
+ */
+export async function listProjectInvites(
+  projectId: string,
+  members: readonly ProjectMember[],
+): Promise<ProjectInvite[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("project_invites")
+    .select("id, email, role, expires_at, invited_by")
+    .eq("project_id", projectId)
+    .is("accepted_at", null)
+    .is("cancelled_at", null)
+    .order("sent_at", { ascending: false });
+
+  const admins = new Set(members.filter((m) => canAdminister(m.role)).map((m) => m.id));
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    email: row.email,
+    role: row.role as ProjectInvite["role"],
+    expiresAt: row.expires_at,
+    status: inviteStatus(row, admins),
+  }));
 }
 
 /**
