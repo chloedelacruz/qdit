@@ -314,9 +314,9 @@ export const projectMemberSchema = z.object({
 /**
  * Adding someone who is not already a teammate.
  *
- * The identifier is resolved server-side by one of the three
- * `add_project_member_by_*` functions, because RLS makes a stranger's profile
- * invisible to every query this client is allowed to make. Validated here only
+ * An email address becomes an invite. A username or a wallet address is
+ * resolved server-side by `add_project_member_by_*`, because RLS makes a
+ * stranger's profile invisible to every query this client is allowed to make. Validated here only
  * so an obvious typo is reported inline rather than after a round trip that
  * will say "no account uses that" and make the user wonder which of the two is
  * wrong.

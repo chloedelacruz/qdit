@@ -325,6 +325,8 @@ describe("APP_ACCESS matches the guard migration", () => {
       milestone_reviews: "review notes",
       notifications: "notifications",
       oauth_client_revocations: "which apps you disconnected",
+      project_invite_sends: "who was invited to them",
+      project_invites: "who was invited to them",
       stellar_proofs: "proofs of work",
       tasks: "tasks",
     };
