@@ -167,6 +167,8 @@ full-width on `/tasks` and inside a half-width dashboard panel:
 
 <img src="docs/screenshots/submission/mobile.png" alt="The qdit dashboard at phone width, sidebar collapsed behind a menu button and panels stacked" width="300" />
 
+- **Invites by email**, for people with no account yet: the link takes them through sign-up and into the project with the role you chose. Open invites are listed on the Members page, to send again or cancel. A link works once, for 14 days, and only its hash is stored. Email goes out through Resend when `RESEND_API_KEY` and `INVITE_EMAIL_FROM` are set; without them the admin copies the link
+
 ### Data layer (`supabase/`)
 
 - 11 plain-SQL migrations, 8 tables, 7 enums, triggers, indexes, 30 RLS policies
@@ -1265,6 +1267,7 @@ simply do not render, which is how CI builds it.
 | `NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID` | deployed `milestone_proof_v2` id (Testnet only), or empty to keep v2 off |
 | `SUPABASE_SECRET_KEY` | server-only; required for wallet sign-in |
 | `STELLAR_AUTH_SERVER_SECRET` | server-only; signs the SEP-10 challenge. An ordinary keypair, generated once and never funded |
+| `RESEND_API_KEY`, `INVITE_EMAIL_FROM` | server-only, optional; emails project invites. Unset, the admin copies the link |
 | `CRON_SECRET` | server-only; bearer secret for `/api/cron/deliver-webhooks` (webhooks to doqtri). A pg_cron job calls the route every minute with it, reading the URL and this value from Vault (`qdit_deliver_webhooks_url`, `qdit_cron_secret`); Vercel Cron calls it once a day as a backstop. See `web/.env.example` |
 | `INTEGRATION_WEBHOOK_ENCRYPTION_KEY` | server-only; 32-byte base64 key that encrypts webhook signing secrets in `integration_webhooks` |
 | `DOQTRI_ORIGIN` | server-only; doqtri's exact origin. A linked doc's `doc_url` must start with it followed by `/` |
@@ -1400,7 +1403,8 @@ scripts/ci-local.sh --all        # or name jobs: scripts/ci-local.sh web databas
 `scripts/self-run.sh` drives the whole app unattended, against a local Supabase stack
 instead of production: people sign up with throwaway Testnet wallets, register a project,
 anchor and approve a milestone, and read its public proof. It also sets up two projects on
-`milestone_proof_v2`; `scripts/self-run.sh v1` runs the v1 flow alone, with v2 off. It needs
+`milestone_proof_v2`; `scripts/self-run.sh v1` runs the v1 flow alone, with v2 off, and
+`scripts/self-run.sh invites` runs inviting somebody who has no account. It needs
 Docker. Screenshots and transaction hashes go to `.self-run/evidence/`;
 `scripts/self-run.sh stop` deletes the stack.
 It never runs on CI either.
@@ -1473,7 +1477,7 @@ stalled re-ran to completion — closing round 2 at 50 of 50 and moving their ra
 
 ### Open, in priority order from the 50 testnet responses
 
-- [ ] Invitation delivery — a pending invite is a row, and the email path stops answering the account-existence question *(4 mentions, both 2★)*
+- [x] Invitation delivery — a pending invite is a row, and the email path stops answering the account-existence question *(4 mentions, both 2★)*
 - [ ] Email/password sign-in with the wallet linked at the first anchor; say “desktop + Freighter” in the checklist *(4 mentions)*
 - [ ] Drive `transfer_project_owner` from the app rather than the CLI — a half-signed envelope, two people, one UI *(2 mentions, one 2★)*
 - [ ] Running project cost and a per-lifecycle estimate, not only the next fee *(3 mentions)*

@@ -312,9 +312,50 @@ const SECTIONS: Section[] = [
     ),
   },
   {
+    id: "invite-your-team",
+    icon: "members",
+    title: "6. Invite your team",
+    lead: <>You can invite someone before they have a qdit account.</>,
+    warn: (
+      <>
+        Only the project&apos;s owner or an admin can invite. Anyone who has an
+        invite link can join with it, once. Send it only to the person it is for.
+      </>
+    ),
+    steps: [
+      <>
+        Open the project&apos;s <strong>Members</strong> page.
+      </>,
+      <>
+        Click <strong>Add member</strong>.
+      </>,
+      <>Type the person&apos;s email address. Choose their role.</>,
+      <>
+        Click <strong>Add member</strong> again. qdit shows the invite link, and
+        says if it also emailed it.
+      </>,
+      <>
+        If qdit did not email it, click <strong>Copy</strong> and send the link
+        to the person yourself.
+      </>,
+      <>
+        The person opens the link, signs in or makes an account, and clicks{" "}
+        <strong>Join the project</strong>.
+      </>,
+    ],
+    note: (
+      <>
+        People who have not joined yet are under <strong>Waiting to join</strong>.
+        There you can send an invite again or cancel it. Sending it again makes a
+        new link, and the old one stops working. An invite lasts 14 days. To add
+        someone who has an account at once, type their username or wallet address.
+      </>
+    ),
+  },
+  {
     id: "board",
     icon: "board",
-    title: "6. Add tasks and move them on the board",
+    title: "7. Add tasks and move them on the board",
     lead: <>The board shows your tasks in three columns: Todo, In Progress, and Done.</>,
     warn: (
       <>
@@ -350,7 +391,7 @@ const SECTIONS: Section[] = [
   {
     id: "create-a-milestone",
     icon: "milestone",
-    title: "7. Create a milestone",
+    title: "8. Create a milestone",
     lead: <>A milestone groups tasks into one result. You submit and prove a milestone, not a single task.</>,
     steps: [
       <>
@@ -370,7 +411,7 @@ const SECTIONS: Section[] = [
   {
     id: "milestone-page",
     icon: "milestone",
-    title: "8. Open a milestone's page",
+    title: "9. Open a milestone's page",
     lead: (
       <>
         Every milestone has its own page. It holds everything about the
@@ -465,7 +506,7 @@ const SECTIONS: Section[] = [
   {
     id: "submit-a-milestone",
     icon: "anchor",
-    title: "9. Submit a milestone for approval",
+    title: "10. Submit a milestone for approval",
     lead: (
       <>
         A submit does two things. First you move the milestone to Submitted. Then
@@ -519,7 +560,7 @@ const SECTIONS: Section[] = [
   {
     id: "approve-or-reject",
     icon: "awaiting",
-    title: "10. Approve or reject a milestone",
+    title: "11. Approve or reject a milestone",
     lead: <>Only the project owner can approve or reject a milestone. A member cannot.</>,
     warn: <>Sign an on-chain approval or rejection with the wallet that registered the project.</>,
     steps: [
@@ -549,7 +590,7 @@ const SECTIONS: Section[] = [
   {
     id: "verify-a-proof",
     icon: "proof",
-    title: "11. Verify a proof on the ledger",
+    title: "12. Verify a proof on the ledger",
     lead: (
       <>
         Anyone can check a proof against the ledger. The ledger is the public
@@ -573,7 +614,7 @@ const SECTIONS: Section[] = [
   {
     id: "publish-and-share",
     icon: "public",
-    title: "12. Publish a milestone and share the public proof link",
+    title: "13. Publish a milestone and share the public proof link",
     lead: (
       <>
         A public proof page opens with no account. You send the link to a grant
@@ -611,7 +652,7 @@ const SECTIONS: Section[] = [
   {
     id: "wallet-page",
     icon: "wallet",
-    title: "13. Use the wallet page",
+    title: "14. Use the wallet page",
     lead: <>The wallet page shows your account and lets you send XLM. It reads your balance from the network.</>,
     warn: <>On mainnet you send real XLM. Check the address and the amount before you send.</>,
     steps: [
@@ -634,7 +675,7 @@ const SECTIONS: Section[] = [
   {
     id: "hackathon",
     icon: "send",
-    title: "14. Submit to a hackathon",
+    title: "15. Submit to a hackathon",
     lead: (
       <>
         Your team sends one submission. It holds your qdit project, your doqtri
@@ -653,7 +694,11 @@ const SECTIONS: Section[] = [
       <>
         Open the project&apos;s <strong>Members</strong> page. Add each teammate
         with <strong>Add member</strong>. Every team member must be a member of
-        the project.
+        the project. Someone with no account yet can be{" "}
+        <Link href="#invite-your-team" className="underline underline-offset-2 hover:text-foreground">
+          invited by email
+        </Link>
+        .
       </>,
       <>
         In doqtri, open the global mindmap. Click{" "}
@@ -721,7 +766,7 @@ const STAFF_SECTIONS: Section[] = [
   {
     id: "hackathon-staff",
     icon: "members",
-    title: "15. Run a hackathon as staff",
+    title: "16. Run a hackathon as staff",
     lead: (
       <>
         Hackathon admins check entries, release the results, and export them.

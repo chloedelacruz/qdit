@@ -507,6 +507,7 @@ function DataModel() {
             [<C key="t">profiles</C>, "One row per auth user: display name, avatar, and the immutable linked wallet address."],
             [<C key="t">projects</C>, "A workspace. Carries the per-project on-chain registration columns and the public_proofs switch."],
             [<C key="t">project_members</C>, "Membership + role join table — the single source of truth for every RLS check."],
+            [<C key="t">project_invites</C>, "Invites by email, for people with or without an account: role, expiry, and a SHA-256 of the link's secret. The secret itself is never stored."],
             [<C key="t">milestones</C>, "Milestone with an off-chain status mirroring the contract's state machine."],
             [<C key="t">tasks</C>, "Board card: Todo → In Progress → Done, priority, assignee, optional milestone link."],
             [<C key="t">stellar_proofs</C>, "Proof-of-work record: contract id, tx hash, network, wallet, links."],
