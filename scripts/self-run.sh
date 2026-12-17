@@ -5,6 +5,7 @@
 #
 #   scripts/self-run.sh         start the stack, build, run web/integration/self-run
 #   scripts/self-run.sh v1      the same with milestone_proof_v2 off: the v1 flow only
+#   scripts/self-run.sh invites  only inviting somebody who has no account
 #   scripts/self-run.sh stop    stop this stack and delete its data
 #
 # The stack runs from a patched copy of supabase/ in .self-run/, on its own ports
@@ -61,6 +62,9 @@ if [[ "${1:-}" != "v1" ]]; then
   NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID="$(sed -nE 's/^ *contractId: "(C[A-Z2-7]{55})".*/\1/p' "$root/web/src/lib/chain/bindings-v2.ts")"
   specs=(v1-flow v2-flow)
 fi
+# On its own: with the other flows before it, the sign-ups come fast enough to be
+# refused by the app's own rate limit.
+[[ "${1:-}" == "invites" ]] && specs=(invites.spec)
 
 [[ "$NEXT_PUBLIC_SUPABASE_URL" == http://127.0.0.1:* ]] || { echo "self-run: refusing a Supabase URL that is not local" >&2; exit 1; }
 [[ -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" && -n "$SUPABASE_SECRET_KEY" ]] || { echo "self-run: the local stack gave no API keys" >&2; exit 1; }
