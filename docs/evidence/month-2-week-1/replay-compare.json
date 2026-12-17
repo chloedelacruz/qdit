@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "complete": false,
+  "gaps": [
+    "the replay starts at ledger 6274444, after the deploy ledger 5728090; earlier events were not read"
+  ],
+  "comparison": {
+    "ok": true,
+    "snapshotComplete": false,
+    "checked": {
+      "projects": 8,
+      "members": 14,
+      "milestones": 0,
+      "batches": 0
+    },
+    "skipped": [],
+    "diffs": []
+  },
+  "snapshot": "replay-snapshot.json"
+}
