@@ -25,7 +25,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/api/", "/auth/", "/oauth/", ...SIGNED_IN],
+      disallow: ["/api/", "/auth/", "/oauth/", "/invite/", ...SIGNED_IN],
     },
     sitemap: qditUrl("/sitemap.xml"),
   };

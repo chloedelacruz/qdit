@@ -11,7 +11,7 @@ describe("robots.txt", () => {
     const { rules, sitemap: map } = robots();
     expect(map).toBe("https://qdit.app/sitemap.xml");
     const disallow = ([] as string[]).concat((Array.isArray(rules) ? rules[0] : rules).disallow ?? []);
-    for (const path of ["/api/", "/dashboard", "/proofs", "/settings"]) expect(disallow).toContain(path);
+    for (const path of ["/api/", "/invite/", "/dashboard", "/proofs", "/settings"]) expect(disallow).toContain(path);
     // The public pages stay crawlable.
     for (const path of ["/verify", "/user-guide", "/docs", "/p/"]) expect(disallow).not.toContain(path);
   });
