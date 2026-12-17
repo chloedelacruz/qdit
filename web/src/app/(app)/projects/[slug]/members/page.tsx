@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 
 import { AddMemberDialog } from "@/components/entity-dialogs";
 import { MemberRowActions } from "@/components/entity-row-actions";
+import { InviteRowActions } from "@/components/invite-row-actions";
 import { PageHeader } from "@/components/page-header";
-import { MemberListRow } from "@/components/rows";
+import { InviteListRow, MemberListRow } from "@/components/rows";
 import { Section } from "@/components/section";
 import { ICON } from "@/lib/icons";
 import {
@@ -13,6 +14,7 @@ import {
   getProject,
   getProjectRole,
   listAddableMembers,
+  listProjectInvites,
   listProjectMembers,
 } from "@/lib/queries";
 
@@ -50,7 +52,9 @@ export default async function ProjectMembersPage({
 
   // Only fetched for someone who can act on it: this is a second round trip
   // that reads every profile the caller can see, and a viewer has no use for it.
-  const candidates = canManage ? await listAddableMembers(project.id) : [];
+  const [candidates, invites] = canManage
+    ? await Promise.all([listAddableMembers(project.id), listProjectInvites(project.id, members)])
+    : [[], []];
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -90,6 +94,24 @@ export default async function ProjectMembersPage({
           />
         ))}
       </Section>
+
+      {invites.length > 0 ? (
+        <Section
+          className="mt-8"
+          icon={ICON.pending}
+          title="Waiting to join"
+          count={invites.length}
+          empty="No open invites."
+        >
+          {invites.map((invite) => (
+            <InviteListRow
+              key={invite.id}
+              invite={invite}
+              actions={<InviteRowActions id={invite.id} email={invite.email} />}
+            />
+          ))}
+        </Section>
+      ) : null}
     </div>
   );
 }

@@ -74,6 +74,7 @@ export function FormDialog({
   description,
   submitLabel,
   successMessage,
+  onSuccess,
   action,
   className,
   open: controlledOpen,
@@ -88,7 +89,10 @@ export function FormDialog({
   description?: string;
   /** A function when the label depends on the last result ("Check again"). */
   submitLabel: string | ((state: ActionState) => string);
-  successMessage: string;
+  /** A function when it depends on the result. Null shows no toast. */
+  successMessage: string | ((result: ActionState) => string | null);
+  /** Called after a success, once the dialog is closing. */
+  onSuccess?: (result: ActionState) => void;
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   /** A function when the width depends on the last result (a checklist beside the fields). */
   className?: string | ((state: ActionState) => string);
@@ -135,7 +139,10 @@ export function FormDialog({
         if (result.ok) {
           setOpen(false);
           formRef.current?.reset();
-          toast.success(successMessage);
+          const message =
+            typeof successMessage === "function" ? successMessage(result) : successMessage;
+          if (message) toast.success(message);
+          onSuccess?.(result);
         }
 
         return result;

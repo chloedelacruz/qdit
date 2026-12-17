@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { ContractChoice } from "@/components/contract-choice";
 import { Field, FieldRow, FormDialog, SelectField } from "@/components/form-dialog";
+import { InviteLinkDialog, type OpenedInvite } from "@/components/invite-link-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1215,10 +1216,12 @@ export function AddMemberDialog({
   label?: string;
 }) {
   const [byIdentifier, setByIdentifier] = useState(true);
+  const [invite, setInvite] = useState<OpenedInvite | null>(null);
   const canPick = candidates.length > 0;
   const useIdentifier = byIdentifier || !canPick;
 
   return (
+    <>
     <FormDialog
       trigger={
         <Button size="sm">
@@ -1229,7 +1232,11 @@ export function AddMemberDialog({
       title="Add member"
       description="Grant access and pick a role."
       submitLabel="Add member"
-      successMessage="Member added"
+      // An invite opens a dialog of its own with the link, which says the rest.
+      successMessage={(result) => (result.invite ? null : "Member added")}
+      onSuccess={(result) => setInvite(result.invite ?? null)}
+      // Each invite is an email, so a double click must not be two of them.
+      singleSubmit
       // Two actions, one dialog: the typed path resolves the identifier in a
       // SECURITY DEFINER function, the picker already holds a user id and
       // inserts directly. Sharing one action would mean branching on which
@@ -1244,7 +1251,7 @@ export function AddMemberDialog({
             <Field
               id="m-identifier"
               label="Username, email or wallet address"
-              hint="Needs an existing qdit account. No invite is sent."
+              hint="An email address gets an invite, with or without a qdit account."
               error={state.fieldErrors?.identifier}
             >
               <Input
@@ -1291,6 +1298,9 @@ export function AddMemberDialog({
         </>
       )}
     </FormDialog>
+
+    <InviteLinkDialog invite={invite} onClose={() => setInvite(null)} />
+    </>
   );
 }
 
