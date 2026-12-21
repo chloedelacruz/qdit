@@ -47,3 +47,61 @@ export function anchorLabel(anchor: Counts): string {
   }
   return { submit: "Proof anchored", approve: "Approved on chain", reject: "Rejected on chain" }[anchor.action];
 }
+
+/**
+ * "1 of 2 approvals" for a v2 milestone row, from the newest anchor. Null on
+ * v1, before anything is anchored, and after a rejection, where a count of
+ * approvals would read as progress. A resubmission's row carries 0.
+ */
+export function approvalCountLabel(anchor: Counts | null): string | null {
+  if (!anchor || anchor.action === "reject") return null;
+  const { approvalsNeeded: needed, approvalsCount: count } = anchor;
+  if (needed === null || count === null) return null;
+  return `${count} of ${needed} approval${needed === 1 ? "" : "s"}`;
+}
+
+export type ApprovalSigner = { address: string; name: string | null };
+
+/**
+ * Who has signed the current version, who on the roster still can, and
+ * whether that includes the person reading. An approval from someone since
+ * removed from the roster still counts (D-105), so it stays among the signers.
+ */
+export function approvalProgress({
+  approvers,
+  threshold,
+  roster,
+  names,
+  viewer,
+  open,
+}: {
+  /** Addresses that approved this version, from the contract. */
+  approvers: string[];
+  threshold: number;
+  roster: { address: string; role: "Submitter" | "Approver" }[];
+  /** Member names by linked wallet address. */
+  names: ReadonlyMap<string, string>;
+  /** The signed-in person's linked wallet, if any. */
+  viewer: string | null;
+  /** The contract holds this page's proof, submitted and not yet decided. */
+  open: boolean;
+}): {
+  signed: (ApprovalSigner & { removed: boolean })[];
+  waitingOn: ApprovalSigner[];
+  approved: boolean;
+  yourTurn: boolean;
+} {
+  const named = (address: string) => ({ address, name: names.get(address) ?? null });
+  const onRoster = new Set(roster.map((member) => member.address));
+  const approved = approvers.length >= threshold;
+  const waitingOn =
+    open && !approved
+      ? roster.filter((m) => m.role === "Approver" && !approvers.includes(m.address)).map((m) => named(m.address))
+      : [];
+  return {
+    signed: approvers.map((address) => ({ ...named(address), removed: !onRoster.has(address) })),
+    waitingOn,
+    approved,
+    yourTurn: viewer !== null && waitingOn.some((m) => m.address === viewer),
+  };
+}

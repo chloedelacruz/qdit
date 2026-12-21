@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorLabel, approvedOnChain, nextAnchorActions } from "./anchor-state";
+import { anchorLabel, approvalCountLabel, approvalProgress, approvedOnChain, nextAnchorActions } from "./anchor-state";
 
 const v1 = (action: "submit" | "approve" | "reject") => ({ action, approvalsNeeded: null, approvalsCount: null });
 const v2 = (action: "submit" | "approve" | "reject", count: number, needed = 2) => ({
@@ -43,5 +43,74 @@ describe("anchorLabel", () => {
     expect(anchorLabel(v2("approve", 2))).toBe("Approved on chain");
     expect(anchorLabel(v1("approve"))).toBe("Approved on chain");
     expect(anchorLabel(v2("submit", 0))).toBe("Proof anchored");
+  });
+});
+
+describe("approvalCountLabel", () => {
+  it("counts against the threshold on v2: 0, 1 and 2 of 2", () => {
+    expect(approvalCountLabel(v2("submit", 0))).toBe("0 of 2 approvals");
+    expect(approvalCountLabel(v2("approve", 1))).toBe("1 of 2 approvals");
+    expect(approvalCountLabel(v2("approve", 2))).toBe("2 of 2 approvals");
+    expect(approvalCountLabel(v2("approve", 1, 1))).toBe("1 of 1 approval");
+  });
+  it("returns to 0 after a resubmission, which is the newest anchor", () => {
+    expect(approvalCountLabel(v2("submit", 0))).toBe("0 of 2 approvals");
+  });
+  it("shows nothing on v1, before an anchor, or after a rejection", () => {
+    expect(approvalCountLabel(v1("approve"))).toBeNull();
+    expect(approvalCountLabel(null)).toBeNull();
+    expect(approvalCountLabel(v2("reject", 1))).toBeNull();
+  });
+});
+
+describe("approvalProgress", () => {
+  const ALICE = "GALICE";
+  const BOB = "GBOB";
+  const NOBODY = "GNOLINK";
+  const roster = [
+    { address: ALICE, role: "Approver" as const },
+    { address: BOB, role: "Approver" as const },
+    { address: NOBODY, role: "Approver" as const },
+    { address: "GSUB", role: "Submitter" as const },
+  ];
+  const names = new Map([
+    [ALICE, "Alice"],
+    [BOB, "Bob"],
+  ]);
+  const base = { threshold: 2, roster, names, viewer: BOB, open: true };
+
+  it("0 of 2: every Approver is waited on, and it is the viewer's turn", () => {
+    const progress = approvalProgress({ ...base, approvers: [] });
+    expect(progress.signed).toEqual([]);
+    expect(progress.waitingOn.map((m) => m.address)).toEqual([ALICE, BOB, NOBODY]);
+    expect(progress.yourTurn).toBe(true);
+  });
+
+  it("1 of 2: the signer leaves the list, the rest stay", () => {
+    const progress = approvalProgress({ ...base, approvers: [ALICE] });
+    expect(progress.signed).toEqual([{ address: ALICE, name: "Alice", removed: false }]);
+    expect(progress.waitingOn.map((m) => m.address)).toEqual([BOB, NOBODY]);
+    expect(progress.approved).toBe(false);
+  });
+
+  it("2 of 2: approved, nobody is waited on, and it is nobody's turn", () => {
+    const progress = approvalProgress({ ...base, approvers: [ALICE, NOBODY] });
+    expect(progress).toMatchObject({ approved: true, waitingOn: [], yourTurn: false });
+  });
+
+  it("an approver removed since still counts, marked as removed", () => {
+    const progress = approvalProgress({ ...base, approvers: ["GGONE"] });
+    expect(progress.signed).toEqual([{ address: "GGONE", name: null, removed: true }]);
+  });
+
+  it("an approver with no linked member is listed by address alone", () => {
+    const progress = approvalProgress({ ...base, approvers: [ALICE, BOB], threshold: 3 });
+    expect(progress.waitingOn).toEqual([{ address: NOBODY, name: null }]);
+    expect(progress.yourTurn).toBe(false);
+  });
+
+  it("waits on nobody when the proof isn't open for decision, or the viewer has no wallet", () => {
+    expect(approvalProgress({ ...base, approvers: [], open: false }).waitingOn).toEqual([]);
+    expect(approvalProgress({ ...base, approvers: [], viewer: null }).yourTurn).toBe(false);
   });
 });

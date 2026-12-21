@@ -22,7 +22,7 @@ import {
   type AnchorAction,
   type PreparedAnchor,
 } from "@/lib/chain/actions";
-import { PROOF_CHANGED, STALE_DECISION } from "@/lib/anchor-state";
+import { PROOF_CHANGED, STALE_DECISION, approvalCountLabel } from "@/lib/anchor-state";
 import { ICON } from "@/lib/icons";
 import type { MilestoneAnchor } from "@/lib/queries";
 import {
@@ -507,6 +507,12 @@ export function AnchorBadge({
         lead={4}
         tail={4}
       />
+      {/* v2 only: how far the current version is toward the project's threshold. */}
+      {approvalCountLabel(anchor) ? (
+        <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {approvalCountLabel(anchor)}
+        </span>
+      ) : null}
     </span>
   );
 }
