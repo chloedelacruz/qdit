@@ -20,6 +20,12 @@
       "toLedger": 6276907,
       "capturedAt": "2026-12-16T08:03:11.692Z",
       "eventCount": 24
+    },
+    {
+      "fromLedger": 6276908,
+      "toLedger": 6359538,
+      "capturedAt": "2026-12-21T02:49:10.008Z",
+      "eventCount": 8
     }
   ],
   "gaps": [
@@ -316,7 +322,103 @@
         "AAAADgAAACQxYzE1YTA2NS0wMDM3LTRlMWMtODZkZS0wNWIwMmQ5YTQ5ZGE="
       ],
       "value": "AAAAEQAAAAEAAAABAAAADwAAAAl0aHJlc2hvbGQAAAAAAAADAAAAAg=="
+    },
+    {
+      "id": "0027030698799976448-0000000000",
+      "ledger": 6293575,
+      "ledgerClosedAt": "2026-12-17T07:12:09Z",
+      "txHash": "7f126fdb4509ca89c2e5d131fd48fcbc83188443371a58d552499dc1513387fc",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAZjcmVhdGUAAA==",
+        "AAAADgAAACQ1MmI1NTdmMS0yZjM4LTQ1NGEtYjE2MC1jMDU3NmFmNmYyMmY="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAM5KpAkyziZogR4K9c7NZw9UgASYD6u2vGBlUBrsf/ZeAAAADwAAAAl0aHJlc2hvbGQAAAAAAAADAAAAAQ=="
+    },
+    {
+      "id": "0027030707389931520-0000000000",
+      "ledger": 6293577,
+      "ledgerClosedAt": "2026-12-17T07:12:19Z",
+      "txHash": "dfaae339d7fc67a4b8b9ad7154563ffc32c73c9d10de32c6f6c011dd21c5c918",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAphZGRfbWVtYmVyAAA=",
+        "AAAADgAAACQ1MmI1NTdmMS0yZjM4LTQ1NGEtYjE2MC1jMDU3NmFmNmYyMmY="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAZtZW1iZXIAAAAAABIAAAAAAAAAAM5KpAkyziZogR4K9c7NZw9UgASYD6u2vGBlUBrsf/ZeAAAADwAAAARyb2xlAAAAEAAAAAEAAAABAAAADwAAAAhBcHByb3Zlcg=="
+    },
+    {
+      "id": "0027030750339592192-0000000000",
+      "ledger": 6293587,
+      "ledgerClosedAt": "2026-12-17T07:13:09Z",
+      "txHash": "12e608f41680727c676be3eb85e0c17592c3ff2660c436604b9e7225814bbee0",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAZjcmVhdGUAAA==",
+        "AAAADgAAACQ5ZDA1YjUwNS1mNjI5LTQ5MzktYjc0ZC1iOTQ2ZTZlMDIzZjU="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAVvd25lcgAAAAAAABIAAAAAAAAAAIOqDtfLvAQoXCMrTSoXkh7EhIg5QbUtrmROqrBaBi1vAAAADwAAAAl0aHJlc2hvbGQAAAAAAAADAAAAAQ=="
+    },
+    {
+      "id": "0027030754634592256-0000000000",
+      "ledger": 6293588,
+      "ledgerClosedAt": "2026-12-17T07:13:14Z",
+      "txHash": "414ea5ede137c1915d210c0293f1d87a8e493b3b15811fcd91253620b197a9a1",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAphZGRfbWVtYmVyAAA=",
+        "AAAADgAAACQ5ZDA1YjUwNS1mNjI5LTQ5MzktYjc0ZC1iOTQ2ZTZlMDIzZjU="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAZtZW1iZXIAAAAAABIAAAAAAAAAAIOqDtfLvAQoXCMrTSoXkh7EhIg5QbUtrmROqrBaBi1vAAAADwAAAARyb2xlAAAAEAAAAAEAAAABAAAADwAAAAhBcHByb3Zlcg=="
+    },
+    {
+      "id": "0027030758929510400-0000000000",
+      "ledger": 6293589,
+      "ledgerClosedAt": "2026-12-17T07:13:19Z",
+      "txHash": "6ad95d0c6a325405979c2dac0f3d141d147beb3903cccb6bf954207a141880bf",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAphZGRfbWVtYmVyAAA=",
+        "AAAADgAAACQ5ZDA1YjUwNS1mNjI5LTQ5MzktYjc0ZC1iOTQ2ZTZlMDIzZjU="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAZtZW1iZXIAAAAAABIAAAAAAAAAAKu9hxBD9oYfGSpYMrzQGeFv8yB4Td52k/4QQh2PPz4kAAAADwAAAARyb2xlAAAAEAAAAAEAAAABAAAADwAAAAlTdWJtaXR0ZXIAAAA="
+    },
+    {
+      "id": "0027030763224473600-0000000000",
+      "ledger": 6293590,
+      "ledgerClosedAt": "2026-12-17T07:13:24Z",
+      "txHash": "8cfc488de0218dae4a9fae24443cddea6fe176e0d573ecccfb4781d0b566ce44",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAphZGRfbWVtYmVyAAA=",
+        "AAAADgAAACQ5ZDA1YjUwNS1mNjI5LTQ5MzktYjc0ZC1iOTQ2ZTZlMDIzZjU="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAZtZW1iZXIAAAAAABIAAAAAAAAAAHo3rqcRqhF7ABsuKOHX7G6o0hzgapWLQUpzSMAdiO7KAAAADwAAAARyb2xlAAAAEAAAAAEAAAABAAAADwAAAAhBcHByb3Zlcg=="
+    },
+    {
+      "id": "0027030767519469568-0000000000",
+      "ledger": 6293591,
+      "ledgerClosedAt": "2026-12-17T07:13:29Z",
+      "txHash": "e278f2b673ca09a87a124ee7092ac35d8be1fc9fe15e13ea3fd3d0c63eb6499d",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAphZGRfbWVtYmVyAAA=",
+        "AAAADgAAACQ5ZDA1YjUwNS1mNjI5LTQ5MzktYjc0ZC1iOTQ2ZTZlMDIzZjU="
+      ],
+      "value": "AAAAEQAAAAEAAAACAAAADwAAAAZtZW1iZXIAAAAAABIAAAAAAAAAALtwmwxGB7V3aA4njSoQVGMz8nNTCPbb66oPuEBncR76AAAADwAAAARyb2xlAAAAEAAAAAEAAAABAAAADwAAAAhBcHByb3Zlcg=="
+    },
+    {
+      "id": "0027030771814440960-0000000000",
+      "ledger": 6293592,
+      "ledgerClosedAt": "2026-12-17T07:13:34Z",
+      "txHash": "d076f83bbc5d31b3796370f15069ad267bfe58046ed9acf34db4241624ab0a98",
+      "topic": [
+        "AAAADwAAAARxZGl0",
+        "AAAADwAAAAl0aHJlc2hvbGQAAAA=",
+        "AAAADgAAACQ5ZDA1YjUwNS1mNjI5LTQ5MzktYjc0ZC1iOTQ2ZTZlMDIzZjU="
+      ],
+      "value": "AAAAEQAAAAEAAAABAAAADwAAAAl0aHJlc2hvbGQAAAAAAAADAAAAAg=="
     }
   ],
-  "checksum": "9f5a12b81f6f9718c24e1c5fc8ec0a042c2b045cf56ec8158e88366195d7a08f"
+  "checksum": "07028050b2661f39608b393c6395c140f3b6e2870e0f0216f93b483aa29c44fc"
 }
