@@ -803,6 +803,13 @@ export type MilestoneRow = {
   network: StellarNetwork;
   /** Whether the project is registered on chain; null until it is. */
   chainContractId: string | null;
+  /** `projects.chain_version`: 2 means M-of-N approval on milestone_proof_v2. */
+  chainVersion: 1 | 2;
+  /**
+   * The proof hash of the newest submission, as this page shows it. On v2 an
+   * approval names this hash, so a resubmission since makes it fail (D-108).
+   */
+  submittedHash: string | null;
   /** The project publishes proof pages, so this milestone has a public link. */
   publicProofs: boolean;
   /** Most recent milestone_anchors row, or null if never anchored. */
@@ -867,6 +874,9 @@ export type MilestoneAnchor = {
   network: StellarNetwork;
   signerAddress: string;
   createdAt: string;
+  /** v2 only, read from chain after the call: the threshold and approvals so far. Null on v1. */
+  approvalsNeeded: number | null;
+  approvalsCount: number | null;
 };
 
 // `stellar_proofs` is embedded as rows rather than a count because the anchor
@@ -874,11 +884,13 @@ export type MilestoneAnchor = {
 // what makes an existing anchor stale. The count falls out of `.length`.
 const MILESTONE_SELECT = `
   id, project_id, title, description, status, due_date, order_index,
-  projects!inner(name, slug, chain_contract_id, public_proofs),
+  projects!inner(name, slug, chain_contract_id, chain_version, public_proofs),
   tasks(count),
   done:tasks(count),
   stellar_proofs(id, contract_id, tx_hash, network, wallet_address, proof_url),
-  milestone_anchors(action, proof_hash, version, tx_hash, network, signer_address, created_at),
+  milestone_anchors(
+    action, proof_hash, version, tx_hash, network, signer_address, created_at, approvals_needed, approvals_count
+  ),
   milestone_reviews(id, from_status, to_status, reason, reviewer_id, created_at),
   milestone_external_links(
     doc_id, node_id, node_label, doc_version,
@@ -898,6 +910,7 @@ type MilestoneRecord = {
     name: string;
     slug: string;
     chain_contract_id: string | null;
+    chain_version: 1 | 2;
     public_proofs: boolean;
   };
   tasks: EmbeddedCount;
@@ -918,6 +931,8 @@ type MilestoneRecord = {
     network: StellarNetwork;
     signer_address: string;
     created_at: string;
+    approvals_needed: number | null;
+    approvals_count: number | null;
   }[];
   milestone_reviews: {
     id: string;
@@ -1011,6 +1026,8 @@ function toMilestone(
     proofCount: proofs.length,
     network: APP_NETWORK,
     chainContractId: row.projects.chain_contract_id,
+    chainVersion: row.projects.chain_version,
+    submittedHash: anchoredHash ?? null,
     publicProofs: row.projects.public_proofs,
     anchors: [...(row.milestone_anchors ?? [])]
       .sort((a, b) =>
@@ -1024,6 +1041,8 @@ function toMilestone(
         network: entry.network,
         signerAddress: entry.signer_address,
         createdAt: entry.created_at,
+        approvalsNeeded: entry.approvals_needed,
+        approvalsCount: entry.approvals_count,
       })),
     anchor: latest
       ? {
@@ -1034,6 +1053,8 @@ function toMilestone(
           network: latest.network,
           signerAddress: latest.signer_address,
           createdAt: latest.created_at,
+          approvalsNeeded: latest.approvals_needed,
+          approvalsCount: latest.approvals_count,
         }
       : null,
     anchorStale: anchoredHash

@@ -21,12 +21,19 @@ import type { ChainMethod } from "@/lib/chain/client";
 const buildUnsigned = vi.fn();
 const submitSigned = vi.fn();
 const reconcileHash = vi.fn();
-vi.mock("@/lib/chain/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/chain/client")>()),
+// Real unless a test decodes a signed envelope it never built.
+let signedInvocationStub: ((...args: unknown[]) => unknown) | null = null;
+vi.mock("@/lib/chain/client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/chain/client")>();
+  return {
+  ...real,
+  signedInvocation: (...args: Parameters<typeof real.signedInvocation>) =>
+    signedInvocationStub ? signedInvocationStub(...args) : real.signedInvocation(...args),
   buildUnsigned: (...args: unknown[]) => buildUnsigned(...args),
   submitSigned: (...args: unknown[]) => submitSigned(...args),
   reconcileHash: (...args: unknown[]) => reconcileHash(...args),
-}));
+  };
+});
 
 const getMilestoneStatus = vi.fn();
 const clientOptions: unknown[] = [];
@@ -580,18 +587,109 @@ describe("a v2 project", () => {
     });
   });
 
-  it("approve and reject are still refused on v2 until they are built (QDIT-87)", async () => {
-    for (const action of ["approve", "reject"] as const) {
-      const results = [
-        await actions.prepareMilestoneAnchor(MILESTONE, action, MEMBER_WALLET),
-        await actions.submitMilestoneAnchor(MILESTONE, action, "SIGNED", null),
-        await actions.reconcileMilestoneAnchor(MILESTONE, action, "a".repeat(64), null),
-      ];
-      for (const result of results) expect((result as { error?: string }).error).toContain("on the v2 contract");
-    }
-    expect(buildUnsigned).not.toHaveBeenCalled();
-    expect(submitSigned).not.toHaveBeenCalled();
-    expect(calls.some((c) => c.op === "insert")).toBe(false);
+  describe("approve and reject (QDIT-87)", () => {
+    const SEEN = "c".repeat(64);
+    const signedFor = (signer: string, hash = SEEN) => {
+      signedInvocationStub = () => ({ source: signer, args: [PROJECT, MILESTONE, signer, Buffer.from(hash, "hex")] });
+    };
+    const inserted = () => calls.find((c) => c.op === "insert")?.payload;
+    beforeEach(() => {
+      readV2Milestone.mockResolvedValue({ version: 1, approvers: [], threshold: 2 });
+    });
+    afterEach(() => {
+      signedInvocationStub = null;
+    });
+
+    it("builds the approval with the hash the approver saw, not one rebuilt from current content", async () => {
+      const prepared = await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN);
+      expect(prepared.ok && prepared.data.proofHash).toBe(SEEN);
+      expect(buildUnsigned).toHaveBeenCalledWith({
+        config: V2_CONFIG,
+        signer: APPROVER_WALLET,
+        method: "approve_milestone",
+        args: { project_id: PROJECT, milestone_id: MILESTONE, approver: APPROVER_WALLET, proof_hash: Buffer.from(SEEN, "hex") },
+      });
+      expect(calls.some((c) => c.table === "stellar_proofs")).toBe(false);
+    });
+
+    it("any Approver may sign: the qdit project owner isn't required", async () => {
+      getUser.mockResolvedValue({ id: "someone-else" });
+      expect((await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN)).ok).toBe(true);
+    });
+
+    it("refuses a Submitter, and names the Approvers", async () => {
+      const refused = await actions.prepareMilestoneAnchor(MILESTONE, "approve", MEMBER_WALLET, SEEN);
+      expect(!refused.ok && refused.error).toContain("is a Submitter on this project's chain roster and can't approve or reject");
+      expect(!refused.ok && refused.error).toContain(`${APPROVER_WALLET.slice(0, 4)}…${APPROVER_WALLET.slice(-4)}`);
+      expect(buildUnsigned).not.toHaveBeenCalled();
+    });
+
+    it("refuses without a well-formed reviewed hash", async () => {
+      for (const hash of [null, "C".repeat(64), "c".repeat(63)]) {
+        const refused = await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, hash);
+        expect(!refused.ok && refused.error).toContain("couldn't be identified");
+      }
+      expect(buildUnsigned).not.toHaveBeenCalled();
+    });
+
+    it("the first of two approvals is recorded as 1 of 2, under the hash it signed", async () => {
+      signedFor(APPROVER_WALLET);
+      submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-a1", signer: APPROVER_WALLET, ledger: 10 });
+      readV2Milestone.mockResolvedValue({ version: 1, approvers: [APPROVER_WALLET], threshold: 2 });
+      await expect(actions.submitMilestoneAnchor(MILESTONE, "approve", "SIGNED", SEEN)).resolves.toEqual({ ok: true });
+      expect(submitSigned).toHaveBeenCalledWith("SIGNED", V2_CONFIG, "approve_milestone");
+      expect(inserted()).toMatchObject({
+        action: "approve",
+        proof_hash: SEEN,
+        version: 1,
+        approvals_needed: 2,
+        approvals_count: 1,
+        signer_address: APPROVER_WALLET,
+      });
+    });
+
+    it("the approval that meets the threshold is recorded as 2 of 2", async () => {
+      const second = Keypair.random().publicKey();
+      signedFor(second);
+      submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-a2", signer: second, ledger: 11 });
+      readV2Milestone.mockResolvedValue({ version: 1, approvers: [APPROVER_WALLET, second], threshold: 2 });
+      await expect(actions.submitMilestoneAnchor(MILESTONE, "approve", "SIGNED", SEEN)).resolves.toEqual({ ok: true });
+      expect(inserted()).toMatchObject({ approvals_needed: 2, approvals_count: 2 });
+    });
+
+    it("a second approval by the same person is refused in simulation, before signing", async () => {
+      buildUnsigned.mockRejectedValueOnce(new Error("HostError: Error(Contract, #8) AlreadyApproved"));
+      const refused = await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN);
+      expect(refused.ok).toBe(false);
+      expect(calls.some((c) => c.op === "insert")).toBe(false);
+    });
+
+    it("a rejection is recorded under the hash it signed", async () => {
+      signedFor(APPROVER_WALLET);
+      submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-r", signer: APPROVER_WALLET, ledger: 12 });
+      expect((await actions.prepareMilestoneAnchor(MILESTONE, "reject", APPROVER_WALLET, SEEN)).ok).toBe(true);
+      expect(buildUnsigned).toHaveBeenCalledWith(expect.objectContaining({ method: "reject_milestone" }));
+      await expect(actions.submitMilestoneAnchor(MILESTONE, "reject", "SIGNED", SEEN)).resolves.toEqual({ ok: true });
+      expect(inserted()).toMatchObject({ action: "reject", proof_hash: SEEN, approvals_needed: 2, approvals_count: 0 });
+    });
+
+    it("a resubmission between viewing and signing is refused with ProofMismatch, and nothing is recorded", async () => {
+      expect((await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN)).ok).toBe(true);
+      // The resubmission lands; the signature over the old hash is sent anyway.
+      signedFor(APPROVER_WALLET);
+      submitSigned.mockRejectedValueOnce(new Error("Transaction failed: Error(Contract, #10) ProofMismatch"));
+      const result = await actions.submitMilestoneAnchor(MILESTONE, "approve", "SIGNED", SEEN);
+      expect(result.error).toContain("ProofMismatch");
+      expect(result.ok).toBeUndefined();
+      expect(calls.some((c) => c.op === "insert")).toBe(false);
+    });
+
+    it("refuses a signature over another hash than the one it is recorded under, before sending", async () => {
+      signedFor(APPROVER_WALLET, "d".repeat(64));
+      const result = await actions.submitMilestoneAnchor(MILESTONE, "approve", "SIGNED", SEEN);
+      expect(result.error).toContain("different milestone or proof");
+      expect(submitSigned).not.toHaveBeenCalled();
+    });
   });
 
   it("with v2 off, is not configured, though v1 is", async () => {

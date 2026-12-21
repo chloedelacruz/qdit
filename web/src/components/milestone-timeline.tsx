@@ -4,6 +4,7 @@ import { ICON } from "@/lib/icons";
 import type { MilestoneRow } from "@/lib/queries";
 import { NETWORK_LABELS } from "@/lib/stellar";
 import { cn } from "@/lib/utils";
+import { anchorLabel } from "@/lib/anchor-state";
 
 /**
  * Everything that has happened to one milestone, oldest first — inline on the
@@ -57,7 +58,7 @@ export function MilestoneTimeline({ milestone }: { milestone: MilestoneRow }) {
               {entry.kind === "anchor" ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <p className="text-sm">
-                    {ANCHOR_VERB[entry.anchor.action]}
+                    {anchorLabel(entry.anchor)}
                     <span className="text-muted-foreground"> · v{entry.anchor.version}</span>
                   </p>
                   <HashLink
@@ -100,12 +101,6 @@ export function MilestoneTimeline({ milestone }: { milestone: MilestoneRow }) {
     </ol>
   );
 }
-
-const ANCHOR_VERB: Record<MilestoneRow["anchors"][number]["action"], string> = {
-  submit: "Proof anchored",
-  approve: "Approved on chain",
-  reject: "Rejected on chain",
-};
 
 const REVIEW_VERB: Partial<Record<MilestoneRow["status"], string>> = {
   approved: "Approved",
