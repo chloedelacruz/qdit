@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { FromDoqtriBadge } from "@/components/doqtri-doc-card";
 import { MilestoneRowActions, TaskRowActions, ProofRowActions } from "@/components/entity-row-actions";
 import { CreateProofDialog } from "@/components/entity-dialogs";
+import { ChainApprovals } from "@/components/chain-approvals";
 import { AnchorBadge } from "@/components/milestone-anchor";
 import { MilestoneStatusMenu } from "@/components/milestone-status-menu";
 import { MilestoneTimeline } from "@/components/milestone-timeline";
@@ -29,6 +30,7 @@ import {
   listProofs,
   listTasks,
 } from "@/lib/queries";
+import { readV2Approvals } from "@/lib/chain/v2";
 import { NETWORK_LABELS } from "@/lib/stellar";
 import { cn } from "@/lib/utils";
 
@@ -90,6 +92,20 @@ export default async function MilestonePage({ params }: { params: Params }) {
   const pct = Math.round(milestone.progress * 100);
   const certificateHref = `/api/export/certificate?project=${slug}&milestone=${milestone.id}`;
   const memberOptions = members.map((member) => ({ id: member.id, name: member.name }));
+
+  // A v2 milestone's approvals, roster and threshold, read from its contract.
+  const approvals =
+    milestone.chainVersion === 2 && milestone.chainContractId
+      ? await readV2Approvals(
+          { id: project.id, network: milestone.network, contractId: milestone.chainContractId },
+          milestone.id,
+          milestone.submittedHash,
+        )
+      : null;
+  const walletNames = new Map(
+    members.flatMap((member) => (member.walletAddress ? [[member.walletAddress, member.name] as const] : [])),
+  );
+  const viewerWallet = members.find((member) => member.id === userId)?.walletAddress ?? null;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -221,6 +237,16 @@ export default async function MilestonePage({ params }: { params: Params }) {
           </Fact>
         </dl>
       </div>
+
+      {approvals ? (
+        <ChainApprovals
+          approvals={approvals}
+          submittedHash={milestone.submittedHash}
+          network={milestone.network}
+          names={walletNames}
+          viewer={viewerWallet}
+        />
+      ) : null}
 
       <Section
         priority

@@ -1,4 +1,5 @@
 import { HashLink } from "@/components/hash-link";
+import { approvalProgress } from "@/lib/anchor-state";
 import type { V2Approvals } from "@/lib/chain/v2";
 import { ICON } from "@/lib/icons";
 import { NETWORK_LABELS, type StellarNetwork } from "@/lib/stellar";
@@ -14,13 +15,29 @@ export function ChainApprovals({
   approvals,
   submittedHash,
   network,
+  names = new Map(),
+  viewer = null,
 }: {
   approvals: V2Approvals;
   /** The proof hash this page shows, or null when none was anchored. */
   submittedHash: string | null;
   network: StellarNetwork;
+  /** Member names by linked wallet. The public page passes none and shows addresses. */
+  names?: ReadonlyMap<string, string>;
+  /** The signed-in person's linked wallet, to say when it is their turn. */
+  viewer?: string | null;
 }) {
   const verdict = verdictOf(approvals, submittedHash, NETWORK_LABELS[network]);
+  const progress = approvals.ok
+    ? approvalProgress({
+        approvers: approvals.milestone.approvers,
+        threshold: approvals.milestone.threshold ?? 0,
+        roster: approvals.members,
+        names,
+        viewer,
+        open: verdict.state === "waiting",
+      })
+    : null;
   const VerdictIcon = verdict.icon;
   // An approval stays on the record when its signer later leaves the roster.
   const roster = approvals.ok
@@ -42,6 +59,26 @@ export function ChainApprovals({
       </p>
       <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{verdict.detail}</p>
 
+      {progress?.yourTurn ? (
+        <p className="mt-3 rounded-md border border-primary/40 bg-primary/5 px-3 py-2 text-sm font-medium">
+          Your turn: your wallet is an Approver that hasn&rsquo;t signed this version. Approve or reject it from the
+          milestone&rsquo;s menu.
+        </p>
+      ) : null}
+      {progress && progress.waitingOn.length > 0 ? (
+        <div className="mt-3 text-sm">
+          <p className="text-muted-foreground">Still to sign:</p>
+          <ul aria-label="Still to sign" className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+            {progress.waitingOn.map((member) => (
+              <li key={member.address} className="flex items-center gap-1.5">
+                {member.name ? <span>{member.name}</span> : null}
+                <HashLink value={member.address} kind="account" network={network} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {approvals.ok ? (
         <>
           <p className="mt-3 text-sm">
@@ -52,6 +89,7 @@ export function ChainApprovals({
             <ul aria-label="Roster" className="mt-3 space-y-2">
               {roster.map((member) => (
                 <li key={member.address} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  {names.get(member.address) ? <span>{names.get(member.address)}</span> : null}
                   <HashLink value={member.address} kind="account" network={network} />
                   <span className="text-muted-foreground">{member.role}</span>
                   {approvals.milestone.approvers.includes(member.address) ? (
