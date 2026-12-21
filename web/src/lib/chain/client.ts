@@ -534,7 +534,7 @@ export async function reconcileHash(
   txHash: string,
   config: ChainConfig,
 ): Promise<
-  | { status: "confirmed"; ledger: number | null; signer: string }
+  | { status: "confirmed"; ledger: number | null; signer: string; envelopeXdr: string }
   | { status: "pending" }
   | { status: "failed" }
 > {
@@ -545,12 +545,10 @@ export async function reconcileHash(
       // The signer comes off the confirmed envelope, never off the client's
       // word — the same rule the live submit path follows, so a reconciled row
       // is indistinguishable from one recorded inline.
-      const envelope = TransactionBuilder.fromXDR(
-        result.envelopeXdr.toXDR("base64"),
-        NETWORK_PASSPHRASE[config.network],
-      );
+      const envelopeXdr = result.envelopeXdr.toXDR("base64");
+      const envelope = TransactionBuilder.fromXDR(envelopeXdr, NETWORK_PASSPHRASE[config.network]);
       const signer = "innerTransaction" in envelope ? envelope.feeSource : envelope.source;
-      return { status: "confirmed", ledger: result.ledger ?? null, signer };
+      return { status: "confirmed", ledger: result.ledger ?? null, signer, envelopeXdr };
     }
     if (result.status === rpc.Api.GetTransactionStatus.FAILED) {
       return { status: "failed" };

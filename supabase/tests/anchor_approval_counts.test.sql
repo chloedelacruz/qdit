@@ -14,7 +14,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(11);
+select plan(13);
 
 insert into auth.users (instance_id, id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 values
@@ -29,15 +29,17 @@ values ('c8500000-0000-4000-8000-000000000001', 'b8500000-0000-4000-8000-0000000
 
 -- One helper per shape keeps each assertion to the column under test.
 create function pg_temp.anchor(
-  p_action public.anchor_action, p_hash text, p_needed integer, p_count integer, p_tx text
+  p_action public.anchor_action, p_hash text, p_needed integer, p_count integer, p_tx text,
+  p_approved boolean default null
 ) returns void language sql as $$
   insert into public.milestone_anchors
     (milestone_id, project_id, action, proof_hash, version, contract_id, tx_hash, signer_address,
-     approvals_needed, approvals_count)
+     approvals_needed, approvals_count, approved_on_chain)
   values
     ('c8500000-0000-4000-8000-000000000001', 'b8500000-0000-4000-8000-000000000001', p_action, p_hash, 1,
      'CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB', p_tx,
-     'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7', p_needed, p_count)
+     'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7', p_needed, p_count,
+     coalesce(p_approved, case when p_needed is null then null else false end))
 $$;
 
 -- v2 rows
@@ -67,6 +69,16 @@ select throws_ok($$select pg_temp.anchor('submit', repeat('c', 64), 0, 0, repeat
   '23514', null, 'a threshold of 0 is refused');
 select throws_ok($$select pg_temp.anchor('submit', repeat('c', 64), 2, -1, repeat('b', 64))$$,
   '23514', null, 'a negative count is refused');
+select lives_ok($$select pg_temp.anchor('approve', repeat('a', 64), 2, 2, repeat('c', 64), true)$$,
+  'a v2 approval that reached Approved is accepted');
+select throws_ok($$
+  insert into public.milestone_anchors
+    (milestone_id, project_id, action, proof_hash, version, contract_id, tx_hash, signer_address,
+     approvals_needed, approvals_count)
+  values ('c8500000-0000-4000-8000-000000000001', 'b8500000-0000-4000-8000-000000000001', 'approve',
+          repeat('a', 64), 1, 'CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB', repeat('d', 64),
+          'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7', 2, 1)$$,
+  '23514', null, 'counts without the status are refused');
 
 select * from finish();
 

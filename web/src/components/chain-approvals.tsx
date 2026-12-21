@@ -24,14 +24,14 @@ export function ChainApprovals({
   network: StellarNetwork;
   /** Member names by linked wallet. The public page passes none and shows addresses. */
   names?: ReadonlyMap<string, string>;
-  /** The signed-in person's linked wallet, to say when it is their turn. */
+  /** The signed-in person's linked wallet, to say when it is their turn. Only for someone who can sign from qdit. */
   viewer?: string | null;
 }) {
   const verdict = verdictOf(approvals, submittedHash, NETWORK_LABELS[network]);
   const progress = approvals.ok
     ? approvalProgress({
         approvers: approvals.milestone.approvers,
-        threshold: approvals.milestone.threshold ?? 0,
+        approved: approvals.milestone.status === "Approved",
         roster: approvals.members,
         names,
         viewer,

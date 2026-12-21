@@ -100,12 +100,15 @@ export default async function MilestonePage({ params }: { params: Params }) {
           { id: project.id, network: milestone.network, contractId: milestone.chainContractId },
           milestone.id,
           milestone.submittedHash,
+          // Right after an approval, the read reflects it rather than a cached one from before.
+          milestone.anchor?.txHash ?? null,
         )
       : null;
   const walletNames = new Map(
     members.flatMap((member) => (member.walletAddress ? [[member.walletAddress, member.name] as const] : [])),
   );
-  const viewerWallet = members.find((member) => member.id === userId)?.walletAddress ?? null;
+  // "Your turn" only for someone the anchor menu is open to.
+  const viewerWallet = canEdit ? (members.find((member) => member.id === userId)?.walletAddress ?? null) : null;
 
   return (
     <div className="mx-auto max-w-4xl">

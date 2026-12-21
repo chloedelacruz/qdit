@@ -15,17 +15,17 @@ export const PROOF_CHANGED =
 export const STALE_DECISION =
   "The transaction failed on chain. The milestone may have been resubmitted or decided since you opened it. Load the new version and check it before trying again.";
 
-type Counts = Pick<MilestoneAnchor, "action" | "approvalsNeeded" | "approvalsCount">;
+type Counts = Pick<MilestoneAnchor, "action" | "approvalsNeeded" | "approvalsCount" | "approvedOnChain">;
 
 /**
- * The milestone is approved on chain. On v1 one approval is final; on v2 an
- * approval counts only once the project's threshold is met, so one below it
- * leaves the milestone open for the next approver.
+ * The milestone is approved on chain. On v1 one approval is final; on v2 it is
+ * the status the contract reported after the approval, which only reaches
+ * Approved at the threshold. Not worked out from the counts: set_threshold
+ * changes no milestone by itself, so the two can disagree after a change.
  */
 export function approvedOnChain(anchor: Counts | null): boolean {
   if (anchor?.action !== "approve") return false;
-  const { approvalsNeeded: needed, approvalsCount: count } = anchor;
-  return needed === null || count === null || count >= needed;
+  return anchor.approvedOnChain ?? true;
 }
 
 /** Which anchor actions the contract would accept next, from the newest anchor. */
@@ -69,7 +69,7 @@ export type ApprovalSigner = { address: string; name: string | null };
  */
 export function approvalProgress({
   approvers,
-  threshold,
+  approved,
   roster,
   names,
   viewer,
@@ -77,7 +77,8 @@ export function approvalProgress({
 }: {
   /** Addresses that approved this version, from the contract. */
   approvers: string[];
-  threshold: number;
+  /** The contract's status is Approved. */
+  approved: boolean;
   roster: { address: string; role: "Submitter" | "Approver" }[];
   /** Member names by linked wallet address. */
   names: ReadonlyMap<string, string>;
@@ -93,7 +94,6 @@ export function approvalProgress({
 } {
   const named = (address: string) => ({ address, name: names.get(address) ?? null });
   const onRoster = new Set(roster.map((member) => member.address));
-  const approved = approvers.length >= threshold;
   const waitingOn =
     open && !approved
       ? roster.filter((m) => m.role === "Approver" && !approvers.includes(m.address)).map((m) => named(m.address))
