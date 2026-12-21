@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +22,7 @@ import {
   type AnchorAction,
   type PreparedAnchor,
 } from "@/lib/chain/actions";
+import { PROOF_CHANGED, STALE_DECISION, approvalCountLabel } from "@/lib/anchor-state";
 import { ICON } from "@/lib/icons";
 import type { MilestoneAnchor } from "@/lib/queries";
 import {
@@ -81,6 +83,7 @@ export function MilestoneAnchorDialog({
   milestoneId,
   milestoneTitle,
   action,
+  reviewedHash = null,
   network,
   registered,
   open,
@@ -89,12 +92,15 @@ export function MilestoneAnchorDialog({
   milestoneId: string;
   milestoneTitle: string;
   action: AnchorAction;
+  /** The submitted proof hash this page shows. A v2 approval or rejection signs it, not a fresh one. */
+  reviewedHash?: string | null;
   network: StellarNetwork;
   /** False when the project has no `create_project_ref` transaction yet. */
   registered: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [stage, setStage] = useState<"idle" | "preparing" | "signing" | "submitting">(
     "idle",
@@ -152,7 +158,7 @@ export function MilestoneAnchorDialog({
           return;
         }
 
-        const prepared = await prepareMilestoneAnchor(milestoneId, action, address);
+        const prepared = await prepareMilestoneAnchor(milestoneId, action, address, reviewedHash);
         if (!prepared.ok) {
           // A signer with no account fails here, in the simulation, and comes
           // back as a returned error rather than a throw — so handleFailure
@@ -362,6 +368,7 @@ export function MilestoneAnchorDialog({
                   </span>
                 </p>
               ) : null}
+              {quote.notice ? <p className="pt-1 text-sm">{quote.notice}</p> : null}
             </div>
           ) : null}
 
@@ -394,6 +401,18 @@ export function MilestoneAnchorDialog({
           ) : null}
 
           {error ? <p className="text-destructive">{error}</p> : null}
+          {error === PROOF_CHANGED || error === STALE_DECISION ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                onOpenChange(false);
+                router.refresh();
+              }}
+            >
+              Load the new version
+            </Button>
+          ) : null}
 
           {done ? (
             <p className="flex flex-wrap items-center gap-2">
@@ -488,6 +507,12 @@ export function AnchorBadge({
         lead={4}
         tail={4}
       />
+      {/* v2 only: how far the current version is toward the project's threshold. */}
+      {approvalCountLabel(anchor) ? (
+        <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          {approvalCountLabel(anchor)}
+        </span>
+      ) : null}
     </span>
   );
 }

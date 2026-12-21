@@ -60,7 +60,7 @@ export NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID=""
 specs=(v1-flow)
 if [[ "${1:-}" != "v1" ]]; then
   NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID="$(sed -nE 's/^ *contractId: "(C[A-Z2-7]{55})".*/\1/p' "$root/web/src/lib/chain/bindings-v2.ts")"
-  specs=(v1-flow v2-flow)
+  specs=(v1-flow v2-flow v2-approvals)
 fi
 # On its own: with the other flows before it, the sign-ups come fast enough to be
 # refused by the app's own rate limit.
