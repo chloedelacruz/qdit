@@ -2,11 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { anchorLabel, approvalCountLabel, approvalProgress, approvedOnChain, nextAnchorActions } from "./anchor-state";
 
-const v1 = (action: "submit" | "approve" | "reject") => ({ action, approvalsNeeded: null, approvalsCount: null });
-const v2 = (action: "submit" | "approve" | "reject", count: number, needed = 2) => ({
+const v1 = (action: "submit" | "approve" | "reject") => ({
+  action,
+  approvalsNeeded: null,
+  approvalsCount: null,
+  approvedOnChain: null,
+});
+/** As the contract reports it when the threshold hasn't changed since: Approved at the threshold. */
+const v2 = (action: "submit" | "approve" | "reject", count: number, needed = 2, approved = action === "approve" && count >= needed) => ({
   action,
   approvalsNeeded: needed,
   approvalsCount: count,
+  approvedOnChain: approved,
 });
 
 describe("approvedOnChain", () => {
@@ -19,6 +26,13 @@ describe("approvedOnChain", () => {
     expect(approvedOnChain(v2("approve", 1))).toBe(false);
     expect(approvedOnChain(v2("approve", 2))).toBe(true);
     expect(approvedOnChain(v2("approve", 3))).toBe(true);
+  });
+  it("v2: the contract's status decides when a threshold change makes the counts disagree", () => {
+    // Lowered to 1 after one approval: the record is still Submitted.
+    expect(approvedOnChain(v2("approve", 1, 1, false))).toBe(false);
+    expect(nextAnchorActions(v2("approve", 1, 1, false), { v2: true, isOwner: false })).toEqual({ submit: true, decide: true });
+    // Raised to 3 after it was approved: it stays Approved.
+    expect(approvedOnChain(v2("approve", 2, 3, true))).toBe(true);
   });
 });
 
@@ -77,7 +91,7 @@ describe("approvalProgress", () => {
     [ALICE, "Alice"],
     [BOB, "Bob"],
   ]);
-  const base = { threshold: 2, roster, names, viewer: BOB, open: true };
+  const base = { approved: false, roster, names, viewer: BOB, open: true };
 
   it("0 of 2: every Approver is waited on, and it is the viewer's turn", () => {
     const progress = approvalProgress({ ...base, approvers: [] });
@@ -94,7 +108,7 @@ describe("approvalProgress", () => {
   });
 
   it("2 of 2: approved, nobody is waited on, and it is nobody's turn", () => {
-    const progress = approvalProgress({ ...base, approvers: [ALICE, NOBODY] });
+    const progress = approvalProgress({ ...base, approvers: [ALICE, NOBODY], approved: true });
     expect(progress).toMatchObject({ approved: true, waitingOn: [], yourTurn: false });
   });
 
@@ -104,7 +118,7 @@ describe("approvalProgress", () => {
   });
 
   it("an approver with no linked member is listed by address alone", () => {
-    const progress = approvalProgress({ ...base, approvers: [ALICE, BOB], threshold: 3 });
+    const progress = approvalProgress({ ...base, approvers: [ALICE, BOB] });
     expect(progress.waitingOn).toEqual([{ address: NOBODY, name: null }]);
     expect(progress.yourTurn).toBe(false);
   });

@@ -17,11 +17,12 @@ import {
   proofHashBytes,
   type MilestoneDigestInput,
 } from "@/lib/milestone-hash";
-import { getV2Members, readV2Milestone, type V2Role, type V2Target } from "@/lib/chain/v2";
+import { ACTION_READ_TIMEOUT_MS, getV2Members, readV2Milestone, type V2Role, type V2Target } from "@/lib/chain/v2";
 import { DOQTRI_NEEDS_V1, MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/lib/constants";
 import { isWalletAddress } from "@/lib/stellar";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { createProjectWithId, type ActionState } from "@/lib/actions";
+import { canContribute, getProjectRole } from "@/lib/queries";
 import { PROOF_CHANGED, STALE_DECISION } from "@/lib/anchor-state";
 
 /**
@@ -677,6 +678,12 @@ async function prepareV2Anchor(
   signer: string,
   reviewedHash: string | null,
 ): Promise<Prepared> {
+  // The anchor row can only be written by a contributor (milestone_anchors RLS).
+  // Refused before signing, so the chain never holds a decision qdit can't record.
+  if (!canContribute(await getProjectRole(projectId))) {
+    return { ok: false, error: "Only project members who can edit can sign for this project from qdit." };
+  }
+
   const target = v2Target(config, projectId);
   let proofHash: string;
   let notice: string | undefined;
@@ -741,14 +748,11 @@ export async function submitMilestoneAnchor(
   const { config } = target;
 
   try {
-    // A v2 decision is recorded under the hash its signature names, so the two
-    // must agree before anything is sent.
-    if (config.version === 2 && action !== "submit") {
-      const { args } = signedInvocation(signedXdr, config, METHOD[action]);
-      const signedHash = Buffer.from(args[3] as Uint8Array).toString("hex");
-      if (args[0] !== milestone.project_id || args[1] !== milestoneId || signedHash !== proofHash) {
-        return { error: "That signature is for a different milestone or proof." };
-      }
+    // A v2 row is recorded under the hash its signature names, so the two must
+    // agree before anything is sent.
+    if (config.version === 2) {
+      const problem = v2SignatureProblem(signedXdr, config, action, milestone.project_id, milestoneId, proofHash);
+      if (problem) return { error: problem };
     }
 
     const result = await submitSigned(signedXdr, config, METHOD[action]);
@@ -822,6 +826,12 @@ export async function reconcileMilestoneAnchor(
     if (outcome.status === "failed") {
       return { error: "That transaction failed on chain. Nothing was recorded." };
     }
+    // The client names the action and hash it reconciles; on v2 both must be
+    // what the confirmed transaction actually signed.
+    if (config.version === 2) {
+      const problem = v2SignatureProblem(outcome.envelopeXdr, config, action, milestone.project_id, milestoneId, proofHash);
+      if (problem) return { error: problem };
+    }
 
     return await recordAnchor(config, {
       milestoneId,
@@ -835,6 +845,32 @@ export async function reconcileMilestoneAnchor(
     });
   } catch (error) {
     return { error: describe(error, config) };
+  }
+}
+
+/**
+ * Why a v2 envelope can't be recorded as `action` on this milestone under
+ * `proofHash`, or null when it can. The four arguments of submit, approve and
+ * reject are (project, milestone, signer, proof hash), and the signer named
+ * must be the account that signed.
+ */
+function v2SignatureProblem(
+  envelopeXdr: string,
+  config: ChainConfig,
+  action: AnchorAction,
+  projectId: string,
+  milestoneId: string,
+  proofHash: string | null,
+): string | null {
+  try {
+    const { source, args } = signedInvocation(envelopeXdr, config, METHOD[action]);
+    const signedHash = Buffer.from(args[3] as Uint8Array).toString("hex");
+    if (args[0] !== projectId || args[1] !== milestoneId || args[2] !== source || signedHash !== proofHash) {
+      return "That signature is for a different milestone or proof.";
+    }
+    return null;
+  } catch (error) {
+    return describe(error, config);
   }
 }
 
@@ -860,8 +896,12 @@ async function checkV2Role(
 ): Promise<{ ok: true; notice?: string } | { ok: false; error: string }> {
   let members, current;
   try {
-    [members, current] = await Promise.all([getV2Members(target), readV2Milestone(target, milestoneId)]);
-  } catch {
+    [members, current] = await Promise.all([
+      getV2Members(target, ACTION_READ_TIMEOUT_MS),
+      readV2Milestone(target, milestoneId),
+    ]);
+  } catch (error) {
+    console.error(`milestone_proof_v2: could not read the roster of ${target.id} before signing:`, error);
     return { ok: false, error: "The chain roster could not be read. Try again in a moment." };
   }
 
@@ -878,7 +918,13 @@ async function checkV2Role(
     return { ok: false, error: `${why} ${who}` };
   }
 
-  if (needed === "Approver" || !current) return { ok: true };
+  if (needed === "Approver") {
+    if (current?.approvers.includes(signer)) {
+      return { ok: false, error: "This address has already approved this version. The next approval has to come from another approver." };
+    }
+    return { ok: true };
+  }
+  if (!current) return { ok: true };
   const approvals = current.approvers.length;
   return {
     ok: true,
@@ -914,12 +960,23 @@ async function recordAnchor(
   // v2 rows also carry the threshold and approvals after the call; their
   // presence is what marks a v2 row (see the anchor_approval_counts migration).
   let version: number;
-  let approvals: { approvals_needed: number; approvals_count: number } | null = null;
+  let approvals: { approvals_needed: number; approvals_count: number; approved_on_chain: boolean } | null = null;
   if (config.version === 2) {
     const state = await readV2Milestone(v2Target(config, params.projectId), params.milestoneId);
     if (!state) throw new Error("The transaction succeeded but the record could not be read back.");
+    // A resubmission landed after this call: the record now describes another
+    // version, and a row built from it would contradict its own hash.
+    if (state.proofHash !== params.proofHash) {
+      return {
+        error: `The transaction succeeded on chain (${params.txHash}), but the milestone was resubmitted since, so qdit didn't record it. Reload to see the current version.`,
+      };
+    }
     version = state.version;
-    approvals = { approvals_needed: state.threshold, approvals_count: state.approvers.length };
+    approvals = {
+      approvals_needed: state.threshold,
+      approvals_count: state.approvers.length,
+      approved_on_chain: state.approved,
+    };
   } else {
     version = await readVersion(config, params.projectId, params.milestoneId);
   }

@@ -477,6 +477,8 @@ export type Database = {
           approvals_needed: number | null
           /** v2 only: approvers on the record after this call. Null on v1 rows. */
           approvals_count: number | null
+          /** v2 only: the record's status was Approved after this call. Null on v1 rows. */
+          approved_on_chain: boolean | null
         }
         Insert: {
           id?: string
@@ -502,6 +504,7 @@ export type Database = {
           /** Set together with approvals_count on v2 rows, both null on v1. At least 1. */
           approvals_needed?: number | null
           approvals_count?: number | null
+          approved_on_chain?: boolean | null
         }
         /**
          * Append-only: there is no UPDATE or DELETE policy on this table, so

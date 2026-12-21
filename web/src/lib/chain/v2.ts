@@ -31,21 +31,40 @@ function client(target: V2Target): Client {
 }
 
 /** `get_project`: the owner and the approvals a milestone needs. Throws when it can't be read. */
-export async function getV2Project(target: V2Target): Promise<{ owner: string; threshold: number }> {
-  const { result } = await withTimeout(client(target).get_project({ project_id: target.id }), READ_TIMEOUT_MS);
+export async function getV2Project(
+  target: V2Target,
+  timeoutMs = READ_TIMEOUT_MS,
+): Promise<{ owner: string; threshold: number }> {
+  const { result } = await withTimeout(client(target).get_project({ project_id: target.id }), timeoutMs);
   return result.unwrap();
 }
 
+/**
+ * How long a read made before signing may take. Longer than a page's read
+ * budget: someone is waiting on this answer, and Testnet simulation can be slow.
+ */
+export const ACTION_READ_TIMEOUT_MS = 20_000;
+
 /** `get_members`: the roster, approvers first. Throws when it can't be read. */
-export async function getV2Members(target: V2Target): Promise<V2Member[]> {
-  const { result } = await withTimeout(client(target).get_members({ project_id: target.id }), READ_TIMEOUT_MS);
+export async function getV2Members(target: V2Target, timeoutMs = READ_TIMEOUT_MS): Promise<V2Member[]> {
+  const { result } = await withTimeout(client(target).get_members({ project_id: target.id }), timeoutMs);
   return [...result.unwrap()]
     .map(([address, role]) => ({ address, role: role.tag }))
     .sort((a, b) => a.role.localeCompare(b.role) || a.address.localeCompare(b.address));
 }
 
+const MILESTONE_NOT_FOUND = "No milestone record exists for this project/milestone pair.";
+
 /** A milestone's record and the project's threshold, as the contract holds them now. */
-export type V2MilestoneState = { version: number; approvers: string[]; threshold: number };
+export type V2MilestoneState = {
+  version: number;
+  /** Hex. */
+  proofHash: string;
+  approvers: string[];
+  threshold: number;
+  /** The contract's own verdict: set_threshold changes no milestone, so counts alone can't say. */
+  approved: boolean;
+};
 
 /**
  * `get_milestone_status` and `get_project`, uncached: what an anchor row records
@@ -54,13 +73,24 @@ export type V2MilestoneState = { version: number; approvers: string[]; threshold
  */
 export async function readV2Milestone(target: V2Target, milestoneId: string): Promise<V2MilestoneState | null> {
   const [status, project] = await Promise.all([
-    withTimeout(client(target).get_milestone_status({ project_id: target.id, milestone_id: milestoneId }), READ_TIMEOUT_MS),
-    getV2Project(target),
+    withTimeout(
+      client(target).get_milestone_status({ project_id: target.id, milestone_id: milestoneId }),
+      ACTION_READ_TIMEOUT_MS,
+    ),
+    getV2Project(target, ACTION_READ_TIMEOUT_MS),
   ]);
   const { result } = status;
-  if (result.isErr() && result.unwrapErr().message === "MilestoneNotFound") return null;
+  // The SDK names a contract error by its doc comment in errors.rs, not by its
+  // variant (checked against Testnet, 2026-12-21).
+  if (result.isErr() && result.unwrapErr().message === MILESTONE_NOT_FOUND) return null;
   const record = result.unwrap();
-  return { version: record.version, approvers: [...record.approvers], threshold: project.threshold };
+  return {
+    version: record.version,
+    proofHash: Buffer.from(record.proof_hash).toString("hex"),
+    approvers: [...record.approvers],
+    threshold: project.threshold,
+    approved: record.status.tag === "Approved",
+  };
 }
 
 /** A milestone's approvals, as the public proof page shows them. */
@@ -80,10 +110,12 @@ export async function readV2Approvals(
   target: V2Target,
   milestoneId: string,
   submittedHash: string | null,
+  /** The newest anchor's transaction, if the caller knows it: a new one starts a new read. */
+  latestTx: string | null = null,
 ): Promise<V2Approvals> {
   const read = (fresh: boolean) =>
     cached(
-      ["v2-approvals", target.network, target.contractId, target.id, milestoneId].join("|"),
+      ["v2-approvals", target.network, target.contractId, target.id, milestoneId, latestTx ?? ""].join("|"),
       Date.now(),
       () => readApprovals(target, milestoneId),
       fresh,

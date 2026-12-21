@@ -282,7 +282,9 @@ describe("reconcileHash", () => {
 
     const result = await drive(reconcileHash(TX_HASH, CONFIG));
 
-    expect(result).toEqual({ status: "confirmed", ledger: 4242, signer: SIGNER });
+    expect(result).toMatchObject({ status: "confirmed", ledger: 4242, signer: SIGNER });
+    // The envelope comes back too, so a caller can check what it signed.
+    expect(result.status === "confirmed" && typeof result.envelopeXdr).toBe("string");
   });
 
   it("reports failed for a FAILED transaction", async () => {

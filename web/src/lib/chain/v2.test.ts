@@ -59,17 +59,29 @@ describe("readV2Milestone", () => {
 
   it("gives the version, the approvers and the project's threshold", async () => {
     stub.project.mockResolvedValue(ok({ owner: "GO", threshold: 2 }));
-    stub.status.mockResolvedValue({ result: { isErr: () => false, unwrap: () => ({ version: 3, approvers: ["GA"] }) } });
-    await expect(readV2Milestone(TARGET, "m1")).resolves.toEqual({ version: 3, approvers: ["GA"], threshold: 2 });
+    stub.status.mockResolvedValue({
+      result: {
+        isErr: () => false,
+        unwrap: () => ({ version: 3, approvers: ["GA"], proof_hash: Buffer.from(HASH, "hex"), status: { tag: "Submitted" } }),
+      },
+    });
+    await expect(readV2Milestone(TARGET, "m1")).resolves.toEqual({
+      version: 3,
+      proofHash: HASH,
+      approvers: ["GA"],
+      threshold: 2,
+      approved: false,
+    });
     expect(stub.status).toHaveBeenCalledWith({ project_id: "p1", milestone_id: "m1" });
   });
 
   it("is null before anything was submitted, and throws on any other refusal", async () => {
     stub.project.mockResolvedValue(ok({ owner: "GO", threshold: 2 }));
-    stub.status.mockResolvedValue(contractError("MilestoneNotFound"));
+    // As Testnet answers it: the doc comment of MilestoneNotFound (#3).
+    stub.status.mockResolvedValue(contractError("No milestone record exists for this project/milestone pair."));
     await expect(readV2Milestone(TARGET, "m1")).resolves.toBeNull();
-    stub.status.mockResolvedValue(contractError("ProjectNotFound"));
-    await expect(readV2Milestone(TARGET, "m1")).rejects.toThrow("ProjectNotFound");
+    stub.status.mockResolvedValue(contractError("No project is registered under this id."));
+    await expect(readV2Milestone(TARGET, "m1")).rejects.toThrow("No project is registered");
   });
 });
 
@@ -80,6 +92,13 @@ describe("readV2Approvals", () => {
     expect(await readV2Approvals(TARGET, "m1", HASH)).toBe(first);
     expect(stub.verify).toHaveBeenCalledTimes(1);
     expect(stub.verify.mock.calls[0][0]).toEqual({ contractId: TARGET.contractId, projectId: "p1", milestoneId: "m1" });
+  });
+
+  it("reads again once a newer anchor is recorded, so an approval shows at once", async () => {
+    await readV2Approvals(TARGET, "m1", HASH, "tx-1");
+    await readV2Approvals(TARGET, "m1", HASH, "tx-1");
+    await readV2Approvals(TARGET, "m1", HASH, "tx-2");
+    expect(stub.verify).toHaveBeenCalledTimes(2);
   });
 
   it("reads again, uncached, before it answers with another hash than the page's", async () => {

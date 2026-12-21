@@ -877,6 +877,8 @@ export type MilestoneAnchor = {
   /** v2 only, read from chain after the call: the threshold and approvals so far. Null on v1. */
   approvalsNeeded: number | null;
   approvalsCount: number | null;
+  /** v2 only: the contract's status was Approved after the call. Null on v1. */
+  approvedOnChain: boolean | null;
 };
 
 // `stellar_proofs` is embedded as rows rather than a count because the anchor
@@ -889,7 +891,8 @@ const MILESTONE_SELECT = `
   done:tasks(count),
   stellar_proofs(id, contract_id, tx_hash, network, wallet_address, proof_url),
   milestone_anchors(
-    action, proof_hash, version, tx_hash, network, signer_address, created_at, approvals_needed, approvals_count
+    action, proof_hash, version, tx_hash, network, signer_address, created_at,
+    approvals_needed, approvals_count, approved_on_chain
   ),
   milestone_reviews(id, from_status, to_status, reason, reviewer_id, created_at),
   milestone_external_links(
@@ -933,6 +936,7 @@ type MilestoneRecord = {
     created_at: string;
     approvals_needed: number | null;
     approvals_count: number | null;
+    approved_on_chain: boolean | null;
   }[];
   milestone_reviews: {
     id: string;
@@ -1043,6 +1047,7 @@ function toMilestone(
         createdAt: entry.created_at,
         approvalsNeeded: entry.approvals_needed,
         approvalsCount: entry.approvals_count,
+        approvedOnChain: entry.approved_on_chain,
       })),
     anchor: latest
       ? {
@@ -1055,6 +1060,7 @@ function toMilestone(
           createdAt: latest.created_at,
           approvalsNeeded: latest.approvals_needed,
           approvalsCount: latest.approvals_count,
+          approvedOnChain: latest.approved_on_chain,
         }
       : null,
     anchorStale: anchoredHash
