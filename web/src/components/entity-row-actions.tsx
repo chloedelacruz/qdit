@@ -8,6 +8,7 @@ import {
   EditTaskDialog,
 } from "@/components/entity-dialogs";
 import { MilestoneAnchorDialog } from "@/components/milestone-anchor";
+import { nextAnchorActions } from "@/lib/anchor-state";
 import { ShareLinkButton } from "@/components/share-link";
 import type { AnchorAction } from "@/lib/chain/actions";
 import { RowActions } from "@/components/row-actions";
@@ -123,7 +124,7 @@ export function MilestoneRowActions({
     to decide on. Offering the rest only led to "not in a status that permits
     this transition" after the click.
   */
-  const lastAnchor = milestone.anchor?.action ?? null;
+  const next = nextAnchorActions(milestone.anchor, { v2: milestone.chainVersion === 2, isOwner });
   /*
     An unregistered project cannot anchor anything, so the item says so where
     it stands instead of opening a dialog that only explains it cannot.
@@ -143,10 +144,10 @@ export function MilestoneRowActions({
     label: string;
     disabled?: typeof unregistered;
   }[] =
-    anchoring && canEdit && lastAnchor !== "approve"
+    anchoring && canEdit && next.submit
       ? [
           { key: "submit", label: "Anchor proof on chain", disabled: unregistered },
-          ...(isOwner && lastAnchor === "submit"
+          ...(next.decide
             ? [
                 { key: "approve" as const, label: "Approve on chain" },
                 { key: "reject" as const, label: "Reject on chain" },
@@ -184,6 +185,7 @@ export function MilestoneRowActions({
                 milestoneId={milestone.id}
                 milestoneTitle={milestone.title}
                 action={item.key}
+                reviewedHash={milestone.submittedHash}
                 network={milestone.network}
                 registered={Boolean(milestone.chainContractId)}
                 {...props}

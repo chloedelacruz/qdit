@@ -553,30 +553,29 @@ function embedded<T>(project: T | T[] | null | undefined): T | null {
   return (Array.isArray(project) ? project[0] : project) ?? null;
 }
 
-/**
- * The contract a project's milestones are anchored on, from its own
- * `chain_version`. On v2 only submission is built so far; approve and reject
- * are refused until QDIT-87.
- */
+/** The contract a project's milestones are anchored on, from its own `chain_version`. */
 function anchorConfig(
   project: { chain_version?: ChainVersion } | null,
-  action: AnchorAction,
 ): { ok: true; config: ChainConfig } | { ok: false; error: string } {
   const config = chainConfig(project?.chain_version);
   if (!config) return { ok: false, error: notConfigured() };
-  if (project?.chain_version === 2 && action !== "submit") {
-    return {
-      ok: false,
-      error: "This project is on the v2 contract. Anchoring its milestones from qdit isn't available yet.",
-    };
-  }
   return { ok: true, config };
 }
 
+const PROOF_HASH = /^[0-9a-f]{64}$/;
+
+/**
+ * `reviewedHash` is used only for approve and reject on v2: the proof hash the
+ * approver's page showed, sent from the browser. It is never rebuilt here from
+ * current content, which would approve a version the approver never saw
+ * (D-108). If a resubmission landed since, the contract refuses with
+ * ProofMismatch.
+ */
 export async function prepareMilestoneAnchor(
   milestoneId: string,
   action: AnchorAction,
   signer: string,
+  reviewedHash: string | null = null,
 ): Promise<Prepared> {
   if (!isWalletAddress(signer)) {
     return { ok: false, error: "That is not a Stellar account address." };
@@ -595,7 +594,7 @@ export async function prepareMilestoneAnchor(
   if (!milestone) return { ok: false, error: "That milestone no longer exists." };
 
   const project = embedded(milestone.projects);
-  const target = anchorConfig(project, action);
+  const target = anchorConfig(project);
   if (!target.ok) return target;
   const { config } = target;
 
@@ -613,9 +612,14 @@ export async function prepareMilestoneAnchor(
     };
   }
 
+  if (config.version === 2) {
+    return prepareV2Anchor(config, milestone.project_id, milestoneId, action, signer, reviewedHash);
+  }
+
   // The same rule updateMilestoneStatus enforces, and the same one the contract
   // enforces — checked here so the user is told why before a signing prompt
-  // appears rather than after the simulation fails.
+  // appears rather than after the simulation fails. v1 only: on v2 any
+  // Approver on the chain roster decides.
   if (MILESTONE_OWNER_ONLY.includes(IMPLIED_STATUS[action]) && project.owner_id !== user.id) {
     return { ok: false, error: "Only the project owner can approve or reject a milestone." };
   }
@@ -624,13 +628,6 @@ export async function prepareMilestoneAnchor(
       ok: false,
       error: `Approve and reject must be signed by the address that registered this project (${project.chain_owner_address}).`,
     };
-  }
-
-  let notice: string | undefined;
-  if (config.version === 2) {
-    const checked = await checkV2Submitter(v2Target(config, milestone.project_id), milestoneId, signer);
-    if (!checked.ok) return checked;
-    notice = checked.notice;
   }
 
   const input = await digestInput(milestoneId);
@@ -663,6 +660,55 @@ export async function prepareMilestoneAnchor(
         // hash already on chain, which is why the column is null for them.
         proofHash: action === "submit" ? proofHash : null,
         feeStroops: built.feeStroops,
+      },
+    };
+  } catch (error) {
+    return { ok: false, error: describe(error) };
+  }
+}
+
+/** prepareMilestoneAnchor on v2: the caller's role on the chain roster decides, not qdit ownership. */
+async function prepareV2Anchor(
+  config: ChainConfig,
+  projectId: string,
+  milestoneId: string,
+  action: AnchorAction,
+  signer: string,
+  reviewedHash: string | null,
+): Promise<Prepared> {
+  const target = v2Target(config, projectId);
+  let proofHash: string;
+  let notice: string | undefined;
+  let args: Record<string, unknown>;
+
+  if (action === "submit") {
+    const checked = await checkV2Role(target, milestoneId, signer, "Submitter");
+    if (!checked.ok) return checked;
+    notice = checked.notice;
+    const input = await digestInput(milestoneId);
+    if (!input) return { ok: false, error: "That milestone no longer exists." };
+    proofHash = milestoneProofHash(input);
+    args = { project_id: projectId, milestone_id: milestoneId, submitter: signer, proof_hash: proofHashBytes(proofHash) };
+  } else {
+    if (!reviewedHash || !PROOF_HASH.test(reviewedHash)) {
+      return { ok: false, error: "Reload the milestone: the proof you reviewed couldn't be identified." };
+    }
+    const checked = await checkV2Role(target, milestoneId, signer, "Approver");
+    if (!checked.ok) return checked;
+    proofHash = reviewedHash;
+    args = { project_id: projectId, milestone_id: milestoneId, approver: signer, proof_hash: proofHashBytes(proofHash) };
+  }
+
+  try {
+    const built = await buildUnsigned({ config, signer, method: METHOD[action], args });
+    return {
+      ok: true,
+      data: {
+        xdr: built.xdr,
+        contractId: config.contractId,
+        network: config.network,
+        proofHash,
+        feeStroops: built.feeStroops,
         notice,
       },
     };
@@ -689,11 +735,21 @@ export async function submitMilestoneAnchor(
 
   if (!milestone) return { error: "That milestone no longer exists." };
 
-  const target = anchorConfig(embedded(milestone.projects), action);
+  const target = anchorConfig(embedded(milestone.projects));
   if (!target.ok) return { error: target.error };
   const { config } = target;
 
   try {
+    // A v2 decision is recorded under the hash its signature names, so the two
+    // must agree before anything is sent.
+    if (config.version === 2 && action !== "submit") {
+      const { args } = signedInvocation(signedXdr, config, METHOD[action]);
+      const signedHash = Buffer.from(args[3] as Uint8Array).toString("hex");
+      if (args[0] !== milestone.project_id || args[1] !== milestoneId || signedHash !== proofHash) {
+        return { error: "That signature is for a different milestone or proof." };
+      }
+    }
+
     const result = await submitSigned(signedXdr, config, METHOD[action]);
 
     if (result.status === "pending") {
@@ -750,7 +806,7 @@ export async function reconcileMilestoneAnchor(
 
   if (!milestone) return { error: "That milestone no longer exists." };
 
-  const target = anchorConfig(embedded(milestone.projects), action);
+  const target = anchorConfig(embedded(milestone.projects));
   if (!target.ok) return { error: target.error };
   const { config } = target;
 
@@ -788,14 +844,16 @@ function shortAddress(address: string): string {
 }
 
 /**
- * v2 submission needs the Submitter role on the chain roster. Checked before
- * the wallet opens so the signer learns who can submit instead of meeting a
- * failed simulation. Also says what a resubmission undoes on chain.
+ * On v2, submitting needs the Submitter role on the chain roster and deciding
+ * needs the Approver role. Checked before the wallet opens so the signer learns
+ * who can act instead of meeting a failed simulation. For a submission, also
+ * says what a resubmission undoes on chain.
  */
-async function checkV2Submitter(
+async function checkV2Role(
   target: V2Target,
   milestoneId: string,
   signer: string,
+  needed: V2Role,
 ): Promise<{ ok: true; notice?: string } | { ok: false; error: string }> {
   let members, current;
   try {
@@ -805,19 +863,19 @@ async function checkV2Submitter(
   }
 
   const role = members.find((member) => member.address === signer)?.role;
-  if (role !== "Submitter") {
-    const submitters = members.filter((member) => member.role === "Submitter").map((m) => shortAddress(m.address));
-    const who = submitters.length
-      ? `Submit from a Submitter on the roster: ${submitters.join(", ")}.`
-      : "The roster has no Submitter yet. The project owner can add one.";
-    const why =
-      role === "Approver"
-        ? `${shortAddress(signer)} is an Approver on this project's chain roster, and approvers can't submit.`
-        : `${shortAddress(signer)} isn't on this project's chain roster.`;
+  if (role !== needed) {
+    const holders = members.filter((member) => member.role === needed).map((m) => shortAddress(m.address));
+    const verb = needed === "Submitter" ? "submit" : "approve or reject";
+    const who = holders.length
+      ? `Sign from ${needed === "Submitter" ? "a Submitter" : "an Approver"} on the roster: ${holders.join(", ")}.`
+      : `The roster has no ${needed} yet. The project owner can add one.`;
+    const why = role
+      ? `${shortAddress(signer)} is ${role === "Approver" ? "an Approver" : "a Submitter"} on this project's chain roster and can't ${verb}.`
+      : `${shortAddress(signer)} isn't on this project's chain roster.`;
     return { ok: false, error: `${why} ${who}` };
   }
 
-  if (!current) return { ok: true };
+  if (needed === "Approver" || !current) return { ok: true };
   const approvals = current.approvers.length;
   return {
     ok: true,

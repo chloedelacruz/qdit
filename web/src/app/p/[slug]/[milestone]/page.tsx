@@ -292,7 +292,10 @@ function Timeline({ proof }: { proof: PublicProof }) {
             {entry.kind === "anchor" ? (
               <>
                 <p className="text-sm">
-                  {ANCHOR_VERB[entry.anchor.action]}
+                  {proof.chainVersion === 2 && entry.anchor.action === "approve"
+                    ? // One signature of several; the chain approvals section gives the tally.
+                      "Approval signed on chain"
+                    : ANCHOR_VERB[entry.anchor.action]}
                   <span className="text-muted-foreground">
                     {" "}
                     — version {entry.anchor.version}

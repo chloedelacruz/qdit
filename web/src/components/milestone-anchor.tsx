@@ -81,6 +81,7 @@ export function MilestoneAnchorDialog({
   milestoneId,
   milestoneTitle,
   action,
+  reviewedHash = null,
   network,
   registered,
   open,
@@ -89,6 +90,8 @@ export function MilestoneAnchorDialog({
   milestoneId: string;
   milestoneTitle: string;
   action: AnchorAction;
+  /** The submitted proof hash this page shows. A v2 approval or rejection signs it, not a fresh one. */
+  reviewedHash?: string | null;
   network: StellarNetwork;
   /** False when the project has no `create_project_ref` transaction yet. */
   registered: boolean;
@@ -152,7 +155,7 @@ export function MilestoneAnchorDialog({
           return;
         }
 
-        const prepared = await prepareMilestoneAnchor(milestoneId, action, address);
+        const prepared = await prepareMilestoneAnchor(milestoneId, action, address, reviewedHash);
         if (!prepared.ok) {
           // A signer with no account fails here, in the simulation, and comes
           // back as a returned error rather than a throw — so handleFailure
