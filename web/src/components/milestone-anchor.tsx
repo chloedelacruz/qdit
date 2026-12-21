@@ -362,6 +362,7 @@ export function MilestoneAnchorDialog({
                   </span>
                 </p>
               ) : null}
+              {quote.notice ? <p className="pt-1 text-sm">{quote.notice}</p> : null}
             </div>
           ) : null}
 

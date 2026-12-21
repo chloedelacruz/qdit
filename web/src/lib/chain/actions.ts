@@ -17,7 +17,7 @@ import {
   proofHashBytes,
   type MilestoneDigestInput,
 } from "@/lib/milestone-hash";
-import type { V2Role } from "@/lib/chain/v2";
+import { getV2Members, readV2Milestone, type V2Role, type V2Target } from "@/lib/chain/v2";
 import { DOQTRI_NEEDS_V1, MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/lib/constants";
 import { isWalletAddress } from "@/lib/stellar";
 import { createClient, getUser } from "@/lib/supabase/server";
@@ -61,6 +61,8 @@ export type PreparedAnchor = {
    * to multiply.
    */
   feeStroops: string | null;
+  /** Something the signer must know before the wallet opens, such as a v2 resubmission clearing approvals. */
+  notice?: string;
 };
 
 type Prepared = { ok: true; data: PreparedAnchor } | { ok: false; error: string };
@@ -553,15 +555,16 @@ function embedded<T>(project: T | T[] | null | undefined): T | null {
 
 /**
  * The contract a project's milestones are anchored on, from its own
- * `chain_version`. The calls in METHOD are v1's, so a v2 project is refused
- * here until its own are built (QDIT-86, QDIT-87).
+ * `chain_version`. On v2 only submission is built so far; approve and reject
+ * are refused until QDIT-87.
  */
 function anchorConfig(
   project: { chain_version?: ChainVersion } | null,
+  action: AnchorAction,
 ): { ok: true; config: ChainConfig } | { ok: false; error: string } {
   const config = chainConfig(project?.chain_version);
   if (!config) return { ok: false, error: notConfigured() };
-  if (project?.chain_version === 2) {
+  if (project?.chain_version === 2 && action !== "submit") {
     return {
       ok: false,
       error: "This project is on the v2 contract. Anchoring its milestones from qdit isn't available yet.",
@@ -592,7 +595,7 @@ export async function prepareMilestoneAnchor(
   if (!milestone) return { ok: false, error: "That milestone no longer exists." };
 
   const project = embedded(milestone.projects);
-  const target = anchorConfig(project);
+  const target = anchorConfig(project, action);
   if (!target.ok) return target;
   const { config } = target;
 
@@ -621,6 +624,13 @@ export async function prepareMilestoneAnchor(
       ok: false,
       error: `Approve and reject must be signed by the address that registered this project (${project.chain_owner_address}).`,
     };
+  }
+
+  let notice: string | undefined;
+  if (config.version === 2) {
+    const checked = await checkV2Submitter(v2Target(config, milestone.project_id), milestoneId, signer);
+    if (!checked.ok) return checked;
+    notice = checked.notice;
   }
 
   const input = await digestInput(milestoneId);
@@ -653,6 +663,7 @@ export async function prepareMilestoneAnchor(
         // hash already on chain, which is why the column is null for them.
         proofHash: action === "submit" ? proofHash : null,
         feeStroops: built.feeStroops,
+        notice,
       },
     };
   } catch (error) {
@@ -678,7 +689,7 @@ export async function submitMilestoneAnchor(
 
   if (!milestone) return { error: "That milestone no longer exists." };
 
-  const target = anchorConfig(embedded(milestone.projects));
+  const target = anchorConfig(embedded(milestone.projects), action);
   if (!target.ok) return { error: target.error };
   const { config } = target;
 
@@ -739,7 +750,7 @@ export async function reconcileMilestoneAnchor(
 
   if (!milestone) return { error: "That milestone no longer exists." };
 
-  const target = anchorConfig(embedded(milestone.projects));
+  const target = anchorConfig(embedded(milestone.projects), action);
   if (!target.ok) return { error: target.error };
   const { config } = target;
 
@@ -768,6 +779,55 @@ export async function reconcileMilestoneAnchor(
   }
 }
 
+function v2Target(config: ChainConfig, projectId: string): V2Target {
+  return { id: projectId, network: config.network, contractId: config.contractId };
+}
+
+function shortAddress(address: string): string {
+  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+}
+
+/**
+ * v2 submission needs the Submitter role on the chain roster. Checked before
+ * the wallet opens so the signer learns who can submit instead of meeting a
+ * failed simulation. Also says what a resubmission undoes on chain.
+ */
+async function checkV2Submitter(
+  target: V2Target,
+  milestoneId: string,
+  signer: string,
+): Promise<{ ok: true; notice?: string } | { ok: false; error: string }> {
+  let members, current;
+  try {
+    [members, current] = await Promise.all([getV2Members(target), readV2Milestone(target, milestoneId)]);
+  } catch {
+    return { ok: false, error: "The chain roster could not be read. Try again in a moment." };
+  }
+
+  const role = members.find((member) => member.address === signer)?.role;
+  if (role !== "Submitter") {
+    const submitters = members.filter((member) => member.role === "Submitter").map((m) => shortAddress(m.address));
+    const who = submitters.length
+      ? `Submit from a Submitter on the roster: ${submitters.join(", ")}.`
+      : "The roster has no Submitter yet. The project owner can add one.";
+    const why =
+      role === "Approver"
+        ? `${shortAddress(signer)} is an Approver on this project's chain roster, and approvers can't submit.`
+        : `${shortAddress(signer)} isn't on this project's chain roster.`;
+    return { ok: false, error: `${why} ${who}` };
+  }
+
+  if (!current) return { ok: true };
+  const approvals = current.approvers.length;
+  return {
+    ok: true,
+    notice:
+      `This replaces version ${current.version} on chain as version ${current.version + 1}` +
+      (approvals ? ` and clears its ${approvals} approval${approvals === 1 ? "" : "s"}` : "") +
+      `. Approvers sign the new version from the start.`,
+  };
+}
+
 /**
  * Read the version back from the contract, then write the anchor row.
  *
@@ -790,17 +850,29 @@ async function recordAnchor(
     userId: string;
   },
 ): Promise<ActionState> {
-  const version = await readVersion(config, params.projectId, params.milestoneId);
+  // v2 rows also carry the threshold and approvals after the call; their
+  // presence is what marks a v2 row (see the anchor_approval_counts migration).
+  let version: number;
+  let approvals: { approvals_needed: number; approvals_count: number } | null = null;
+  if (config.version === 2) {
+    const state = await readV2Milestone(v2Target(config, params.projectId), params.milestoneId);
+    if (!state) throw new Error("The transaction succeeded but the record could not be read back.");
+    version = state.version;
+    approvals = { approvals_needed: state.threshold, approvals_count: state.approvers.length };
+  } else {
+    version = await readVersion(config, params.projectId, params.milestoneId);
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.from("milestone_anchors").insert({
     milestone_id: params.milestoneId,
     project_id: params.projectId,
     action: params.action,
-    // Only a submission carries a hash; approve and reject attest to one already
-    // on chain.
-    proof_hash: params.action === "submit" ? params.proofHash : null,
+    // On v1 only a submission carries a hash; approve and reject attest to one
+    // already on chain. On v2 every action names the hash it signed (D-108).
+    proof_hash: params.action === "submit" || approvals ? params.proofHash : null,
     version,
+    ...approvals,
     contract_id: config.contractId,
     network: config.network,
     tx_hash: params.txHash,

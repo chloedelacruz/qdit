@@ -5,18 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * them: the generated bindings and `@qdit/verify`, which has its own tests
  * against a fake RPC.
  */
-const stub = vi.hoisted(() => ({ verify: vi.fn(), members: vi.fn(), project: vi.fn() }));
+const stub = vi.hoisted(() => ({ verify: vi.fn(), members: vi.fn(), project: vi.fn(), status: vi.fn() }));
 
 vi.mock("@qdit/verify", () => ({ verifyMilestone: stub.verify }));
 vi.mock("@/lib/chain/bindings-v2", () => ({
   Client: class {
     get_members = stub.members;
     get_project = stub.project;
+    get_milestone_status = stub.status;
   },
 }));
 
 const { clearRegistryCache, READ_TIMEOUT_MS } = await import("@/lib/chain/doqtri-registry");
-const { getV2Members, getV2Project, readV2Approvals } = await import("@/lib/chain/v2");
+const { getV2Members, getV2Project, readV2Approvals, readV2Milestone } = await import("@/lib/chain/v2");
 
 const TARGET = { id: "p1", network: "testnet" as const, contractId: "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB" };
 const HASH = "ab".repeat(32);
@@ -49,6 +50,27 @@ it("get_members comes back approvers first, get_project as it is", async () => {
     { address: "GB", role: "Approver" },
     { address: "GS", role: "Submitter" },
   ]);
+});
+
+describe("readV2Milestone", () => {
+  const contractError = (message: string) => ({
+    result: { isErr: () => true, unwrapErr: () => ({ message }), unwrap: () => { throw new Error(message); } },
+  });
+
+  it("gives the version, the approvers and the project's threshold", async () => {
+    stub.project.mockResolvedValue(ok({ owner: "GO", threshold: 2 }));
+    stub.status.mockResolvedValue({ result: { isErr: () => false, unwrap: () => ({ version: 3, approvers: ["GA"] }) } });
+    await expect(readV2Milestone(TARGET, "m1")).resolves.toEqual({ version: 3, approvers: ["GA"], threshold: 2 });
+    expect(stub.status).toHaveBeenCalledWith({ project_id: "p1", milestone_id: "m1" });
+  });
+
+  it("is null before anything was submitted, and throws on any other refusal", async () => {
+    stub.project.mockResolvedValue(ok({ owner: "GO", threshold: 2 }));
+    stub.status.mockResolvedValue(contractError("MilestoneNotFound"));
+    await expect(readV2Milestone(TARGET, "m1")).resolves.toBeNull();
+    stub.status.mockResolvedValue(contractError("ProjectNotFound"));
+    await expect(readV2Milestone(TARGET, "m1")).rejects.toThrow("ProjectNotFound");
+  });
 });
 
 describe("readV2Approvals", () => {
