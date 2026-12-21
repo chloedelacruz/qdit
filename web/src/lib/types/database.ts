@@ -473,6 +473,10 @@ export type Database = {
           ledger: number | null
           created_by: string | null
           created_at: string
+          /** v2 only: the project threshold after this call. Null on v1 rows. */
+          approvals_needed: number | null
+          /** v2 only: approvers on the record after this call. Null on v1 rows. */
+          approvals_count: number | null
         }
         Insert: {
           id?: string
@@ -480,9 +484,10 @@ export type Database = {
           project_id: string
           action: Database['public']['Enums']['anchor_action']
           /**
-           * `milestone_anchors_hash_matches_action`: required for 'submit',
-           * forbidden otherwise — approve and reject attest to a hash already
-           * on chain rather than supplying a new one. 64 lowercase hex chars.
+           * `milestone_anchors_hash_matches_action`: on a v1 row (no approval
+           * counts) required for 'submit' and forbidden otherwise. On a v2 row
+           * required for every action: the hash the approver reviewed (D-108).
+           * 64 lowercase hex chars.
            */
           proof_hash?: string | null
           version: number
@@ -494,6 +499,9 @@ export type Database = {
           ledger?: number | null
           created_by?: string | null
           created_at?: string
+          /** Set together with approvals_count on v2 rows, both null on v1. At least 1. */
+          approvals_needed?: number | null
+          approvals_count?: number | null
         }
         /**
          * Append-only: there is no UPDATE or DELETE policy on this table, so
