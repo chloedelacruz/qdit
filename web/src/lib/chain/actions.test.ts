@@ -107,6 +107,7 @@ const bindings = (await import("@/lib/chain/bindings")) as unknown as {
   };
 };
 const { milestoneProofHash } = await import("@/lib/milestone-hash");
+const { PROOF_CHANGED, STALE_DECISION } = await import("@/lib/anchor-state");
 const { NETWORK_PASSPHRASE } = await import("@/lib/chain/client");
 
 const CONTRACT = "CBP3NKXCRUSOJLLUXDF5AIRNPAC6IL7TFJ2KCNL5A2GTKC2MB7M4OHVG";
@@ -334,6 +335,16 @@ describe("prepareProjectRegistration", () => {
       ok: false,
       error: "This project is already registered on chain.",
     });
+  });
+
+  it("keeps v1's meaning for the names v2 shares (QDIT-89)", async () => {
+    world({ chain_contract_id: CONTRACT });
+    buildUnsigned.mockRejectedValueOnce(new Error("NotAuthorized"));
+    const notAuthorized = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(!notAuthorized.ok && notAuthorized.error).toBe("That address is not the one this project was registered with.");
+    buildUnsigned.mockRejectedValueOnce(new Error("InvalidStatus"));
+    const invalid = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(!invalid.ok && invalid.error).toBe("The chain will not accept that transition — an approved milestone is final.");
   });
 });
 
@@ -658,9 +669,9 @@ describe("a v2 project", () => {
     });
 
     it("a second approval by the same person is refused in simulation, before signing", async () => {
-      buildUnsigned.mockRejectedValueOnce(new Error("HostError: Error(Contract, #8) AlreadyApproved"));
+      buildUnsigned.mockRejectedValueOnce(new Error("AlreadyApproved"));
       const refused = await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN);
-      expect(refused.ok).toBe(false);
+      expect(!refused.ok && refused.error).toContain("already approved this version");
       expect(calls.some((c) => c.op === "insert")).toBe(false);
     });
 
@@ -677,11 +688,18 @@ describe("a v2 project", () => {
       expect((await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN)).ok).toBe(true);
       // The resubmission lands; the signature over the old hash is sent anyway.
       signedFor(APPROVER_WALLET);
-      submitSigned.mockRejectedValueOnce(new Error("Transaction failed: Error(Contract, #10) ProofMismatch"));
+      // It fails on the ledger, where no contract code comes back.
+      submitSigned.mockRejectedValueOnce(new Error("The transaction failed on chain."));
       const result = await actions.submitMilestoneAnchor(MILESTONE, "approve", "SIGNED", SEEN);
-      expect(result.error).toContain("ProofMismatch");
+      expect(result.error).toBe(STALE_DECISION);
       expect(result.ok).toBeUndefined();
       expect(calls.some((c) => c.op === "insert")).toBe(false);
+    });
+
+    it("an approval prepared after the resubmission is refused with ProofMismatch before signing", async () => {
+      buildUnsigned.mockRejectedValueOnce(new Error("ProofMismatch"));
+      const refused = await actions.prepareMilestoneAnchor(MILESTONE, "approve", APPROVER_WALLET, SEEN);
+      expect(!refused.ok && refused.error).toBe(PROOF_CHANGED);
     });
 
     it("refuses a signature over another hash than the one it is recorded under, before sending", async () => {
@@ -689,6 +707,42 @@ describe("a v2 project", () => {
       const result = await actions.submitMilestoneAnchor(MILESTONE, "approve", "SIGNED", SEEN);
       expect(result.error).toContain("different milestone or proof");
       expect(submitSigned).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("every v2 contract refusal has a message (QDIT-89)", () => {
+    const source = readFileSync(
+      fileURLToPath(new URL("../../../../contracts/milestone_proof_v2/src/errors.rs", import.meta.url)),
+      "utf8",
+    );
+    const codes = [...source.matchAll(/^\s*(\w+) = (\d+),$/gm)].map(([, name]) => name);
+    const MESSAGES: Record<string, string> = {
+      ProjectExists: "already registered on chain",
+      ProjectNotFound: "not registered on chain yet",
+      MilestoneNotFound: "no proof on chain yet",
+      NotAuthorized: "role on the chain roster doesn't allow this",
+      InvalidStatus: "only a submitted one can be approved or rejected",
+      IdTooLong: "too long for the contract",
+      NotMember: "isn't on this project's chain roster",
+      AlreadyApproved: "already approved this version",
+      InvalidThreshold: "Approvals needed must be at least 1",
+      MemberLimit: "roster is full",
+      BatchExists: "batch with this id is already anchored",
+      ProofMismatch: "The proof changed since you opened this milestone",
+      BatchNotFound: "No batch is anchored under that id",
+      InvalidBatch: "at least one milestone",
+    };
+
+    it("covers every code in errors.rs", () => {
+      expect(codes).toHaveLength(14);
+      expect(Object.keys(MESSAGES).sort()).toEqual([...codes].sort());
+    });
+
+    it.each(Object.entries(MESSAGES))("%s", async (code, message) => {
+      buildUnsigned.mockRejectedValueOnce(new Error(code));
+      const refused = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+      expect(!refused.ok && refused.error).toContain(message);
+      expect(!refused.ok && refused.error).not.toContain(code);
     });
   });
 

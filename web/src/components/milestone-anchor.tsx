@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +22,7 @@ import {
   type AnchorAction,
   type PreparedAnchor,
 } from "@/lib/chain/actions";
+import { PROOF_CHANGED, STALE_DECISION } from "@/lib/anchor-state";
 import { ICON } from "@/lib/icons";
 import type { MilestoneAnchor } from "@/lib/queries";
 import {
@@ -98,6 +100,7 @@ export function MilestoneAnchorDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [stage, setStage] = useState<"idle" | "preparing" | "signing" | "submitting">(
     "idle",
@@ -398,6 +401,18 @@ export function MilestoneAnchorDialog({
           ) : null}
 
           {error ? <p className="text-destructive">{error}</p> : null}
+          {error === PROOF_CHANGED || error === STALE_DECISION ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                onOpenChange(false);
+                router.refresh();
+              }}
+            >
+              Load the new version
+            </Button>
+          ) : null}
 
           {done ? (
             <p className="flex flex-wrap items-center gap-2">

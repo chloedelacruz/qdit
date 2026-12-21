@@ -22,6 +22,7 @@ import { DOQTRI_NEEDS_V1, MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/l
 import { isWalletAddress } from "@/lib/stellar";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { createProjectWithId, type ActionState } from "@/lib/actions";
+import { PROOF_CHANGED, STALE_DECISION } from "@/lib/anchor-state";
 
 /**
  * Anchoring a milestone on chain.
@@ -208,7 +209,7 @@ export async function prepareProjectRegistration(
       },
     };
   } catch (error) {
-    return { ok: false, error: describe(error) };
+    return { ok: false, error: describe(error, config) };
   }
 }
 
@@ -252,7 +253,7 @@ export async function submitProjectRegistration(
     revalidateAll();
     return { ok: true };
   } catch (error) {
-    return { error: describe(error) };
+    return { error: describe(error, config) };
   }
 }
 
@@ -301,7 +302,7 @@ export async function prepareNewProjectRegistration(
       },
     };
   } catch (error) {
-    return { ok: false, error: describe(error) };
+    return { ok: false, error: describe(error, config) };
   }
 }
 
@@ -351,7 +352,7 @@ export async function createRegisteredProject(
     }
     signer = source;
   } catch (error) {
-    return { error: describe(error) };
+    return { error: describe(error, config) };
   }
 
   // Step 2.
@@ -374,10 +375,10 @@ export async function createRegisteredProject(
       return {
         ok: true,
         id: projectId,
-        error: `${describe(error)} The project was created but isn't registered, and it couldn't be removed. Use Register on chain on its page, or delete it.`,
+        error: `${describe(error, config)} The project was created but isn't registered, and it couldn't be removed. Use Register on chain on its page, or delete it.`,
       };
     }
-    return { error: `${describe(error)} Nothing was created.` };
+    return { error: `${describe(error, config)} Nothing was created.` };
   }
 
   if (result.status === "pending") {
@@ -472,7 +473,7 @@ async function prepareOwnerCall(
       },
     };
   } catch (error) {
-    return { ok: false, error: describe(error) };
+    return { ok: false, error: describe(error, project.config) };
   }
 }
 
@@ -495,7 +496,7 @@ async function submitOwnerCall(
     revalidateAll();
     return { ok: true };
   } catch (error) {
-    return { error: describe(error) };
+    return { error: describe(error, project.config) };
   }
 }
 
@@ -663,7 +664,7 @@ export async function prepareMilestoneAnchor(
       },
     };
   } catch (error) {
-    return { ok: false, error: describe(error) };
+    return { ok: false, error: describe(error, config) };
   }
 }
 
@@ -713,7 +714,7 @@ async function prepareV2Anchor(
       },
     };
   } catch (error) {
-    return { ok: false, error: describe(error) };
+    return { ok: false, error: describe(error, config) };
   }
 }
 
@@ -772,7 +773,9 @@ export async function submitMilestoneAnchor(
       userId: user.id,
     });
   } catch (error) {
-    return { error: describe(error) };
+    const failedOnChain = error instanceof Error && error.message === "The transaction failed on chain.";
+    if (failedOnChain && config.version === 2 && action !== "submit") return { error: STALE_DECISION };
+    return { error: describe(error, config) };
   }
 }
 
@@ -831,7 +834,7 @@ export async function reconcileMilestoneAnchor(
       userId: user.id,
     });
   } catch (error) {
-    return { error: describe(error) };
+    return { error: describe(error, config) };
   }
 }
 
@@ -981,9 +984,11 @@ async function readVersion(
 }
 
 /** Contract errors arrive as thrown objects; surface the useful part. */
-function describe(error: unknown): string {
+function describe(error: unknown, config?: ChainConfig): string {
   const message = error instanceof Error ? error.message : String(error);
+  const v2 = config?.version === 2;
 
+  // Codes 1 to 6 share their names with v1, and mostly their meaning.
   if (message.includes("ProjectExists")) return "This project is already registered on chain.";
   if (message.includes("ProjectNotFound")) {
     return "This project is not registered on chain yet.";
@@ -992,14 +997,31 @@ function describe(error: unknown): string {
     return "This milestone has no proof on chain yet — submit one before approving it.";
   }
   if (message.includes("NotAuthorized")) {
-    return "That address is not the one this project was registered with.";
+    // On v2 the address is on the roster with the wrong role (NotMember is the other case).
+    return v2
+      ? "That address's role on the chain roster doesn't allow this. Submitting needs a Submitter, approving or rejecting needs an Approver, and roster changes need the project's registering address."
+      : "That address is not the one this project was registered with.";
   }
   if (message.includes("InvalidStatus")) {
-    return "The chain will not accept that transition — an approved milestone is final.";
+    return v2
+      ? "The chain will not accept that now. An approved milestone is final, and only a submitted one can be approved or rejected."
+      : "The chain will not accept that transition — an approved milestone is final.";
   }
-  if (message.includes("MemberLimit")) return "The chain roster is full: it holds 20 members.";
-  if (message.includes("InvalidThreshold")) return INVALID_THRESHOLD;
   if (message.includes("IdTooLong")) return "That identifier is too long for the contract.";
+
+  // v2 only.
+  if (message.includes("NotMember")) {
+    return "That address isn't on this project's chain roster. The project owner can add it.";
+  }
+  if (message.includes("AlreadyApproved")) {
+    return "This address has already approved this version. The next approval has to come from another approver.";
+  }
+  if (message.includes("InvalidThreshold")) return INVALID_THRESHOLD;
+  if (message.includes("MemberLimit")) return "The chain roster is full: it holds 20 members.";
+  if (message.includes("BatchExists")) return "A batch with this id is already anchored for this project.";
+  if (message.includes("ProofMismatch")) return PROOF_CHANGED;
+  if (message.includes("BatchNotFound")) return "No batch is anchored under that id for this project.";
+  if (message.includes("InvalidBatch")) return "A batch must hold at least one milestone and no more than 65,536.";
 
   return message;
 }

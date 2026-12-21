@@ -1,5 +1,20 @@
 import type { MilestoneAnchor } from "@/lib/queries";
 
+/**
+ * The ProofMismatch refusal: a resubmission landed after the approver opened
+ * the milestone. The anchor dialog recognises it and offers the new version.
+ */
+export const PROOF_CHANGED =
+  "The proof changed since you opened this milestone: it was resubmitted. Load the new version and review it before deciding.";
+
+/**
+ * A v2 approval or rejection that failed on the ledger. The failure carries no
+ * code here, and the likely cause is a resubmission or decision since the
+ * approver opened the milestone.
+ */
+export const STALE_DECISION =
+  "The transaction failed on chain. The milestone may have been resubmitted or decided since you opened it. Load the new version and check it before trying again.";
+
 type Counts = Pick<MilestoneAnchor, "action" | "approvalsNeeded" | "approvalsCount">;
 
 /**
