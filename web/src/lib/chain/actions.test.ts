@@ -41,6 +41,13 @@ vi.mock("@/lib/chain/bindings", async (importOriginal) => {
   return { ...real, RealClient: real.Client, Client };
 });
 
+const getV2Members = vi.fn();
+const readV2Milestone = vi.fn();
+vi.mock("@/lib/chain/v2", () => ({
+  getV2Members: (...args: unknown[]) => getV2Members(...args),
+  readV2Milestone: (...args: unknown[]) => readV2Milestone(...args),
+}));
+
 const revalidatePath = vi.fn();
 vi.mock("next/cache", () => ({ revalidatePath: (...args: unknown[]) => revalidatePath(...args) }));
 
@@ -464,26 +471,131 @@ describe("prepareMilestoneAnchor", () => {
 
 describe("a v2 project", () => {
   const V2 = "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB";
-  beforeEach(() => world({ chain_version: 2, chain_contract_id: V2 }));
+  const V2_CONFIG = { contractId: V2, network: "testnet", version: 2 };
+  const TARGET = { id: PROJECT, network: "testnet", contractId: V2 };
+  const APPROVER_WALLET = Keypair.random().publicKey();
+  const ROSTER = [
+    { address: APPROVER_WALLET, role: "Approver" },
+    { address: MEMBER_WALLET, role: "Submitter" },
+  ];
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID = V2;
+    world({ chain_version: 2, chain_contract_id: V2 });
+    getV2Members.mockResolvedValue(ROSTER);
+    readV2Milestone.mockResolvedValue(null);
+  });
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID;
   });
 
-  it("never reaches the v1 contract: prepare, submit and reconcile refuse it", async () => {
-    process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID = V2;
-    const results = [
-      await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET),
-      await actions.submitMilestoneAnchor(MILESTONE, "submit", "SIGNED", "f".repeat(64)),
-      await actions.reconcileMilestoneAnchor(MILESTONE, "submit", "a".repeat(64), "f".repeat(64)),
-    ];
-    for (const result of results) expect((result as { error?: string }).error).toContain("on the v2 contract");
+  it("a first submission is built on the v2 contract, with no warning", async () => {
+    const prepared = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(prepared.ok && prepared.data).toMatchObject({ contractId: V2, proofHash: EXPECTED_HASH() });
+    expect(prepared.ok && prepared.data.notice).toBeUndefined();
+    expect(buildUnsigned).toHaveBeenCalledWith(
+      expect.objectContaining({ config: V2_CONFIG, method: "submit_milestone_proof", signer: MEMBER_WALLET }),
+    );
+    expect(getV2Members).toHaveBeenCalledWith(TARGET);
+  });
+
+  it("a resubmission says which version it replaces and that its approvals are cleared", async () => {
+    readV2Milestone.mockResolvedValue({ version: 1, approvers: [APPROVER_WALLET], threshold: 2 });
+    const prepared = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(prepared.ok && prepared.data.notice).toBe(
+      "This replaces version 1 on chain as version 2 and clears its 1 approval. Approvers sign the new version from the start.",
+    );
+  });
+
+  it("a resubmission after a rejection, with no approvals left, still names the version", async () => {
+    readV2Milestone.mockResolvedValue({ version: 2, approvers: [], threshold: 2 });
+    const prepared = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(prepared.ok && prepared.data.notice).toBe(
+      "This replaces version 2 on chain as version 3. Approvers sign the new version from the start.",
+    );
+  });
+
+  it.each([
+    ["a signer not on the roster", Keypair.random().publicKey(), "isn't on this project's chain roster"],
+    ["an Approver", APPROVER_WALLET, "is an Approver on this project's chain roster"],
+  ])("refuses %s before the wallet opens, and names who can submit", async (_, signer, why) => {
+    const refused = await actions.prepareMilestoneAnchor(MILESTONE, "submit", signer);
+    expect(!refused.ok && refused.error).toContain(why);
+    expect(!refused.ok && refused.error).toContain(`${MEMBER_WALLET.slice(0, 4)}…${MEMBER_WALLET.slice(-4)}`);
+    expect(buildUnsigned).not.toHaveBeenCalled();
+  });
+
+  it("says so when the roster has no Submitter", async () => {
+    getV2Members.mockResolvedValue([ROSTER[0]]);
+    const refused = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(!refused.ok && refused.error).toContain("no Submitter yet");
+  });
+
+  it("refuses when the roster can't be read, rather than guessing", async () => {
+    getV2Members.mockRejectedValue(new Error("timeout"));
+    const refused = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
+    expect(!refused.ok && refused.error).toContain("could not be read");
+    expect(buildUnsigned).not.toHaveBeenCalled();
+  });
+
+  it("records the version and approval counts read back from v2, with the hash", async () => {
+    submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-v2", signer: MEMBER_WALLET, ledger: 9 });
+    readV2Milestone.mockResolvedValue({ version: 2, approvers: [], threshold: 2 });
+
+    await expect(actions.submitMilestoneAnchor(MILESTONE, "submit", "SIGNED", "f".repeat(64))).resolves.toEqual({ ok: true });
+    expect(submitSigned).toHaveBeenCalledWith("SIGNED", V2_CONFIG, "submit_milestone_proof");
+    expect(readV2Milestone).toHaveBeenCalledWith(TARGET, MILESTONE);
+    expect(getMilestoneStatus).not.toHaveBeenCalled();
+    expect(calls.find((c) => c.op === "insert")?.payload).toMatchObject({
+      action: "submit",
+      proof_hash: "f".repeat(64),
+      version: 2,
+      approvals_needed: 2,
+      approvals_count: 0,
+      contract_id: V2,
+      signer_address: MEMBER_WALLET,
+    });
+  });
+
+  it("reconcile recovers a v2 submission whose database write failed", async () => {
+    submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-v2", signer: MEMBER_WALLET, ledger: 9 });
+    readV2Milestone.mockResolvedValue({ version: 1, approvers: [], threshold: 2 });
+    respond = ((inner) => (call: Call) =>
+      call.op === "insert" ? { data: null, error: { code: "08006", message: "connection lost" } } : inner(call))(respond);
+    expect((await actions.submitMilestoneAnchor(MILESTONE, "submit", "SIGNED", "f".repeat(64))).error).toBe(
+      "connection lost",
+    );
+
+    world({ chain_version: 2, chain_contract_id: V2 });
+    calls.length = 0;
+    reconcileHash.mockResolvedValueOnce({ status: "confirmed", signer: MEMBER_WALLET, ledger: 9 });
+    await expect(
+      actions.reconcileMilestoneAnchor(MILESTONE, "submit", "a".repeat(64), "f".repeat(64)),
+    ).resolves.toEqual({ ok: true });
+    expect(reconcileHash).toHaveBeenCalledWith("a".repeat(64), V2_CONFIG);
+    expect(calls.find((c) => c.op === "insert")?.payload).toMatchObject({
+      tx_hash: "a".repeat(64),
+      version: 1,
+      approvals_needed: 2,
+      approvals_count: 0,
+    });
+  });
+
+  it("approve and reject are still refused on v2 until they are built (QDIT-87)", async () => {
+    for (const action of ["approve", "reject"] as const) {
+      const results = [
+        await actions.prepareMilestoneAnchor(MILESTONE, action, MEMBER_WALLET),
+        await actions.submitMilestoneAnchor(MILESTONE, action, "SIGNED", null),
+        await actions.reconcileMilestoneAnchor(MILESTONE, action, "a".repeat(64), null),
+      ];
+      for (const result of results) expect((result as { error?: string }).error).toContain("on the v2 contract");
+    }
     expect(buildUnsigned).not.toHaveBeenCalled();
     expect(submitSigned).not.toHaveBeenCalled();
-    expect(reconcileHash).not.toHaveBeenCalled();
     expect(calls.some((c) => c.op === "insert")).toBe(false);
   });
 
   it("with v2 off, is not configured, though v1 is", async () => {
+    delete process.env.NEXT_PUBLIC_MILESTONE_PROOF_V2_CONTRACT_ID;
     const result = await actions.prepareMilestoneAnchor(MILESTONE, "submit", MEMBER_WALLET);
     expect(!result.ok && result.error).toContain("not configured");
   });

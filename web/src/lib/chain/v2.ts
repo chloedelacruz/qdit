@@ -44,6 +44,25 @@ export async function getV2Members(target: V2Target): Promise<V2Member[]> {
     .sort((a, b) => a.role.localeCompare(b.role) || a.address.localeCompare(b.address));
 }
 
+/** A milestone's record and the project's threshold, as the contract holds them now. */
+export type V2MilestoneState = { version: number; approvers: string[]; threshold: number };
+
+/**
+ * `get_milestone_status` and `get_project`, uncached: what an anchor row records
+ * and what a submitter is warned about. Null when nothing has been submitted;
+ * throws when the contract can't be read.
+ */
+export async function readV2Milestone(target: V2Target, milestoneId: string): Promise<V2MilestoneState | null> {
+  const [status, project] = await Promise.all([
+    withTimeout(client(target).get_milestone_status({ project_id: target.id, milestone_id: milestoneId }), READ_TIMEOUT_MS),
+    getV2Project(target),
+  ]);
+  const { result } = status;
+  if (result.isErr() && result.unwrapErr().message === "MilestoneNotFound") return null;
+  const record = result.unwrap();
+  return { version: record.version, approvers: [...record.approvers], threshold: project.threshold };
+}
+
 /** A milestone's approvals, as the public proof page shows them. */
 export type V2Approvals =
   | { ok: true; milestone: MilestoneVerification; members: V2Member[] }
