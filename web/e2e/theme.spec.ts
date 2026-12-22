@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { PROJECT } from "./seed";
+
 test.describe("theme", () => {
   test("follows the OS preference on first load", async ({ browser }) => {
     const dark = await browser.newContext({ colorScheme: "dark" });
@@ -105,7 +107,10 @@ test.describe("theme", () => {
     await page.getByRole("button", { name: "Toggle theme" }).click();
     await expect(page.locator("html")).toHaveClass(/dark/);
 
-    await page.getByRole("button", { name: "New project" }).click();
+    // The edit form: creating a project does not ask for a status.
+    await page.goto(`/projects/${PROJECT.slug}`);
+    await page.getByRole("button", { name: "Actions for this project" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.locator("#status").click();
 

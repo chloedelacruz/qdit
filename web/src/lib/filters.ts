@@ -11,11 +11,12 @@
 /** Matches the `searchParams` prop shape — a Promise of this in Next 16. */
 export type SearchParams = { [key: string]: string | string[] | undefined };
 
-export const SORT_KEYS = ["updated", "name", "progress", "due", "priority"] as const;
+export const SORT_KEYS = ["updated", "manual", "name", "progress", "due", "priority"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 
 export const SORT_LABELS: Record<SortKey, string> = {
   updated: "Last updated",
+  manual: "Manual order",
   name: "Name",
   progress: "Progress",
   due: "Due date",

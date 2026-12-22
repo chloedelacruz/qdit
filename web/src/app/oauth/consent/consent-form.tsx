@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { decideAuthorization, type ConsentState } from "./actions";
@@ -12,8 +12,7 @@ const EMPTY: ConsentState = {};
  * Allow / Deny.
  *
  * One form, two submit buttons carrying `decision`, so the choice travels with
- * the button that was pressed and there is no client state to get out of step
- * with it. Both lock while either is in flight: a second click would post a
+ * the button that was pressed and no client state can send the wrong one. Both lock while either is in flight: a second click would post a
  * second decision on a request Auth has already closed.
  *
  * Deny is not the destructive variant. Refusing is the safe answer here, and
@@ -27,6 +26,9 @@ export function ConsentForm({
   clientName: string;
 }) {
   const [state, formAction, pending] = useActionState(decideAuthorization, EMPTY);
+  // For the spinner only; what is sent is the pressed button's own value.
+  const [pressed, setPressed] = useState<"approve" | "deny" | null>(null);
+  const spinner = <ICON.spinner className="animate-spin" data-icon="inline-start" />;
 
   return (
     <form action={formAction} className="space-y-3">
@@ -39,11 +41,25 @@ export function ConsentForm({
       ) : null}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="submit" name="decision" value="deny" variant="outline" disabled={pending}>
+        <Button
+          type="submit"
+          name="decision"
+          value="deny"
+          variant="outline"
+          disabled={pending}
+          onClick={() => setPressed("deny")}
+        >
+          {pending && pressed === "deny" ? spinner : <ICON.close data-icon="inline-start" />}
           Deny
         </Button>
-        <Button type="submit" name="decision" value="approve" disabled={pending}>
-          {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
+        <Button
+          type="submit"
+          name="decision"
+          value="approve"
+          disabled={pending}
+          onClick={() => setPressed("approve")}
+        >
+          {pending && pressed === "approve" ? spinner : <ICON.selected data-icon="inline-start" />}
           Allow {clientName}
         </Button>
       </div>

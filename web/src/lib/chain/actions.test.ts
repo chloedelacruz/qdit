@@ -108,6 +108,7 @@ const bindings = (await import("@/lib/chain/bindings")) as unknown as {
     };
   };
 };
+const { ALREADY_ON_CHAIN } = await import("@/lib/chain/pending-registration");
 const { milestoneProofHash } = await import("@/lib/milestone-hash");
 const { PROOF_CHANGED, STALE_DECISION } = await import("@/lib/anchor-state");
 const { NETWORK_PASSPHRASE } = await import("@/lib/chain/client");
@@ -336,7 +337,7 @@ describe("prepareProjectRegistration", () => {
     buildUnsigned.mockRejectedValueOnce(new Error("HostError: Error(Contract, #1) ProjectExists"));
     expect(await actions.prepareProjectRegistration(PROJECT, OWNER_WALLET)).toEqual({
       ok: false,
-      error: "This project is already registered on chain.",
+      error: ALREADY_ON_CHAIN,
     });
   });
 
@@ -352,6 +353,19 @@ describe("prepareProjectRegistration", () => {
 });
 
 describe("submitProjectRegistration", () => {
+  beforeEach(() => {
+    signedInvocationStub = () => ({ source: OWNER_WALLET, args: [PROJECT, OWNER_WALLET] });
+  });
+  afterEach(() => {
+    signedInvocationStub = null;
+  });
+
+  it("refuses a signature for another project, before sending it", async () => {
+    signedInvocationStub = () => ({ source: OWNER_WALLET, args: ["other", OWNER_WALLET] });
+    expect((await actions.submitProjectRegistration(PROJECT, "SIGNED")).error).toContain("different registration");
+    expect(submitSigned).not.toHaveBeenCalled();
+  });
+
   it("records the registration from the confirmed transaction's signer", async () => {
     submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-reg", signer: OWNER_WALLET, ledger: 7 });
 
@@ -384,7 +398,7 @@ describe("submitProjectRegistration", () => {
 
     submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "t", signer: OWNER_WALLET, ledger: 1 });
     respond = () => ({ data: null, error: { message: "check constraint" } });
-    expect(await actions.submitProjectRegistration(PROJECT, "SIGNED")).toEqual({ error: "check constraint" });
+    expect(await actions.submitProjectRegistration(PROJECT, "SIGNED")).toEqual({ error: "check constraint", txHash: "t" });
   });
 
   it("refuses an expired session before submitting", async () => {
@@ -825,6 +839,33 @@ describe("a v2 project", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("submitMilestoneAnchor", () => {
+  /** A v1 call as signed: approve and reject carry no hash. */
+  beforeEach(() => {
+    signedInvocationStub = (_envelope, _config, method) => ({
+      source: MEMBER_WALLET,
+      args: [PROJECT, MILESTONE, MEMBER_WALLET, ...(method === "submit_milestone_proof" ? [Buffer.from("f".repeat(64), "hex")] : [])],
+    });
+  });
+  afterEach(() => {
+    signedInvocationStub = null;
+  });
+
+  it.each([
+    ["another project", ["other", MILESTONE, MEMBER_WALLET, Buffer.from("f".repeat(64), "hex")]],
+    ["another milestone", [PROJECT, "other", MEMBER_WALLET, Buffer.from("f".repeat(64), "hex")]],
+    ["another signer", [PROJECT, MILESTONE, OWNER_WALLET, Buffer.from("f".repeat(64), "hex")]],
+    ["another proof", [PROJECT, MILESTONE, MEMBER_WALLET, Buffer.from("a".repeat(64), "hex")]],
+  ])("v1 refuses a signature for %s, before sending it or recording it", async (_what, args) => {
+    signedInvocationStub = () => ({ source: MEMBER_WALLET, args });
+    reconcileHash.mockResolvedValueOnce({ status: "confirmed", ledger: 1, signer: MEMBER_WALLET, envelopeXdr: "E" });
+
+    const refused = { error: "That signature is for a different milestone or proof." };
+    expect(await actions.submitMilestoneAnchor(MILESTONE, "submit", "S", "f".repeat(64))).toEqual(refused);
+    expect(await actions.reconcileMilestoneAnchor(MILESTONE, "submit", "t", "f".repeat(64))).toEqual(refused);
+    expect(submitSigned).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.op === "insert")).toBe(false);
+  });
+
   it("records the anchor with the version read back from the contract and the verified signer", async () => {
     submitSigned.mockResolvedValueOnce({ status: "confirmed", txHash: "tx-1", signer: MEMBER_WALLET, ledger: 55 });
 
@@ -886,6 +927,7 @@ describe("submitMilestoneAnchor", () => {
 
     expect(await actions.submitMilestoneAnchor(MILESTONE, "submit", "S", "f".repeat(64))).toEqual({
       error: "The transaction succeeded but the record could not be read back.",
+      txHash: "t",
     });
     expect(calls.some((c) => c.op === "insert")).toBe(false);
   });
@@ -907,7 +949,11 @@ describe("submitMilestoneAnchor", () => {
         ? { data: null, error: { code: "42501", message: "denied" } }
         : { data: { id: MILESTONE, project_id: PROJECT }, error: null };
 
-    expect(await actions.submitMilestoneAnchor(MILESTONE, "submit", "S", "f".repeat(64))).toEqual({ error: "denied" });
+    // The hash comes back with it: the transaction landed, so this can be retried.
+    expect(await actions.submitMilestoneAnchor(MILESTONE, "submit", "S", "f".repeat(64))).toEqual({
+      error: "denied",
+      txHash: "t",
+    });
   });
 
   it("refuses when unconfigured, signed out, or the milestone is gone", async () => {
@@ -927,6 +973,17 @@ describe("submitMilestoneAnchor", () => {
 });
 
 describe("reconcileMilestoneAnchor", () => {
+  /** A v1 call as signed: approve and reject carry no hash. */
+  beforeEach(() => {
+    signedInvocationStub = (_envelope, _config, method) => ({
+      source: MEMBER_WALLET,
+      args: [PROJECT, MILESTONE, MEMBER_WALLET, ...(method === "submit_milestone_proof" ? [Buffer.from("f".repeat(64), "hex")] : [])],
+    });
+  });
+  afterEach(() => {
+    signedInvocationStub = null;
+  });
+
   it("records a transaction that has since confirmed, exactly as the live path would", async () => {
     reconcileHash.mockResolvedValueOnce({ status: "confirmed", ledger: 70, signer: MEMBER_WALLET });
 
@@ -959,6 +1016,14 @@ describe("reconcileMilestoneAnchor", () => {
 
   it("an RPC error is reported", async () => {
     reconcileHash.mockRejectedValueOnce(new Error("fetch failed"));
-    expect(await actions.reconcileMilestoneAnchor(MILESTONE, "submit", "tx-late", null)).toEqual({ error: "fetch failed" });
+    expect(await actions.reconcileMilestoneAnchor(MILESTONE, "submit", "tx-late", null)).toEqual({
+      error: "fetch failed",
+      txHash: "tx-late",
+    });
+  });
+
+  it("keeps the hash when the session has expired: that says nothing about the transaction", async () => {
+    getUser.mockResolvedValueOnce(null);
+    expect(await actions.reconcileMilestoneAnchor(MILESTONE, "submit", "tx-late", null)).toMatchObject({ txHash: "tx-late" });
   });
 });

@@ -1,5 +1,6 @@
 import {
   Account,
+  AccountRequiresMemoError,
   Asset,
   Keypair,
   Memo,
@@ -22,6 +23,8 @@ import { HORIZON_URL } from "@/lib/stellar";
 const loadAccount = vi.fn();
 const fetchBaseFee = vi.fn();
 const submitTransaction = vi.fn();
+const latestLedger = vi.fn();
+const findTransaction = vi.fn();
 const serverUrls: string[] = [];
 
 vi.mock("@stellar/stellar-sdk", async (importOriginal) => {
@@ -33,11 +36,13 @@ vi.mock("@stellar/stellar-sdk", async (importOriginal) => {
     loadAccount = (address: string) => loadAccount(address);
     fetchBaseFee = () => fetchBaseFee();
     submitTransaction = (tx: unknown) => submitTransaction(tx);
+    ledgers = () => ({ order: () => ({ limit: () => ({ call: () => latestLedger() }) }) });
+    transactions = () => ({ transaction: (hash: string) => ({ call: () => findTransaction(hash) }) });
   }
   return { ...real, Horizon: { ...real.Horizon, Server } };
 });
 
-const { buildPayment, submitPayment } = await import("./horizon");
+const { buildPayment, checkPayment, submitPayment } = await import("./horizon");
 
 const SOURCE = Keypair.random();
 const DEST = Keypair.random().publicKey();
@@ -104,6 +109,7 @@ describe("buildPayment", () => {
     expect(tx.source).toBe(SOURCE.publicKey());
     expect(tx.signatures).toHaveLength(0);
     expect(tx.fee).toBe("250");
+    expect(built.fee).toBe("0.0000250");
     expect(tx.timeBounds?.maxTime).not.toBe("0");
     expect(tx.operations).toHaveLength(1);
     const [op] = tx.operations;
@@ -237,8 +243,82 @@ describe("submitPayment — the signed envelope must be the one prepared", () =>
     await expect(submitPayment(signedWith([pay(DEST, "12.5")]), expected, "testnet")).rejects.toThrow(message);
   });
 
-  it("passes other submit errors through", async () => {
-    submitTransaction.mockRejectedValueOnce(new Error("fetch failed"));
-    await expect(submitPayment(signedWith([pay(DEST, "12.5")]), expected, "testnet")).rejects.toThrow("fetch failed");
+  it("a destination that wants a memo is a definite refusal", async () => {
+    submitTransaction.mockRejectedValueOnce(new AccountRequiresMemoError("memo", DEST, 0));
+    await expect(submitPayment(signedWith([pay(DEST, "12.5")]), expected, "testnet")).rejects.toThrow("needs a memo");
+    expect(findTransaction).not.toHaveBeenCalled();
+  });
+
+  it("refuses an envelope with no expiry without submitting", async () => {
+    const tx = new TransactionBuilder(new Account(SOURCE.publicKey(), "100"), {
+      fee: "100",
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(pay(DEST, "12.5"))
+      .setTimeout(0)
+      .build();
+    tx.sign(SOURCE);
+    await expect(submitPayment(tx.toXDR(), expected, "testnet")).rejects.toThrow("no expiry");
+    expect(submitTransaction).not.toHaveBeenCalled();
+  });
+
+  describe("when the submit has no clear answer", () => {
+    const notFound = () => new NotFoundError("not found", { status: 404 });
+    const xdr = signedWith([pay(DEST, "12.5")]);
+    const hash = decode(xdr).hash().toString("hex");
+    const expiresAt = Number(decode(xdr).timeBounds!.maxTime);
+    const ledgerClosedAt = (seconds: number) =>
+      latestLedger.mockResolvedValue({ records: [{ closed_at: new Date(seconds * 1000).toISOString() }] });
+
+    beforeEach(() => ledgerClosedAt(expiresAt - 100));
+
+    it("looks the hash up and returns the receipt when the payment landed", async () => {
+      submitTransaction.mockRejectedValueOnce(new Error("timeout"));
+      findTransaction.mockResolvedValueOnce({ ledger_attr: 7, successful: true });
+
+      await expect(submitPayment(xdr, expected, "testnet")).resolves.toEqual({
+        txHash: hash,
+        ledger: 7,
+        successful: true,
+        signer: SOURCE.publicKey(),
+      });
+      expect(findTransaction).toHaveBeenCalledWith(hash);
+    });
+
+    it("is pending when the hash is not there yet", async () => {
+      submitTransaction.mockRejectedValueOnce(new Error("fetch failed"));
+      findTransaction.mockRejectedValueOnce(notFound());
+      await expect(submitPayment(xdr, expected, "testnet")).resolves.toEqual({ pending: true, txHash: hash });
+    });
+
+    it("is pending when the lookup fails too", async () => {
+      submitTransaction.mockRejectedValueOnce(new Error("fetch failed"));
+      latestLedger.mockRejectedValueOnce(new Error("fetch failed"));
+      await expect(submitPayment(xdr, expected, "testnet")).resolves.toEqual({ pending: true, txHash: hash });
+    });
+
+    it("a later check reports a payment that failed on the ledger", async () => {
+      findTransaction.mockResolvedValueOnce({ ledger_attr: 7, successful: false });
+      await expect(checkPayment(xdr, "testnet")).resolves.toMatchObject({
+        state: "found",
+        result: { successful: false },
+      });
+    });
+
+    it("is expired only once a ledger closed well past the time bound without it", async () => {
+      findTransaction.mockRejectedValue(notFound());
+
+      ledgerClosedAt(expiresAt + 5);
+      await expect(checkPayment(xdr, "testnet")).resolves.toEqual({ state: "pending", txHash: hash });
+
+      ledgerClosedAt(expiresAt + 31);
+      await expect(checkPayment(xdr, "testnet")).resolves.toEqual({ state: "expired" });
+    });
+
+    it("a lookup error other than 404 is never read as expired", async () => {
+      ledgerClosedAt(expiresAt + 1000);
+      findTransaction.mockRejectedValueOnce(new Error("503"));
+      await expect(checkPayment(xdr, "testnet")).resolves.toEqual({ state: "pending", txHash: hash });
+    });
   });
 });

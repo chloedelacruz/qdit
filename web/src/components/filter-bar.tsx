@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
+import { FilteredOptions } from "@/components/filtered-options";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,7 +17,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import {
-  SORT_KEYS,
   SORT_LABELS,
   activeFilterCount,
   clearFilters,
@@ -47,13 +47,17 @@ export type Facet = {
 export function FilterBar({
   filters,
   facets,
-  sorts = [...SORT_KEYS],
+  sorts = [],
+  defaultSort = "updated",
   placeholder = "Search…",
   className,
 }: {
   filters: Filters;
   facets: Facet[];
+  /** The orders to offer. With fewer than two there is no control. */
   sorts?: SortKey[];
+  /** The order the list is in when the URL names none. One of `sorts`. */
+  defaultSort?: SortKey;
   placeholder?: string;
   className?: string;
 }) {
@@ -83,6 +87,7 @@ export function FilterBar({
    */
   const [expanded, setExpanded] = useState(false);
   const groupId = useId();
+  const sort = sorts.includes(filters.sort) ? filters.sort : defaultSort;
   const facetCount = facets.reduce((sum, facet) => sum + filters[facet.key].length, 0);
 
   return (
@@ -132,26 +137,33 @@ export function FilterBar({
           />
         ))}
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" className="pointer-coarse:h-11">
-              {SORT_LABELS[filters.sort]}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={filters.sort}
-              onValueChange={(sort) => apply({ ...filters, sort: sort as SortKey })}
-            >
-              {sorts.map((key) => (
-                <DropdownMenuRadioItem key={key} value={key}>
-                  {SORT_LABELS[key]}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {sorts.length > 1 ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="pointer-coarse:h-11">
+                <ICON.chooser data-icon="inline-start" />
+                Sort: {SORT_LABELS[sort]}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-44">
+              <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={sort}
+                // "updated" is the value a URL leaves out, so the default order
+                // goes back to a bare path.
+                onValueChange={(next) =>
+                  apply({ ...filters, sort: next === defaultSort ? "updated" : (next as SortKey) })
+                }
+              >
+                {sorts.map((key) => (
+                  <DropdownMenuRadioItem key={key} value={key}>
+                    {SORT_LABELS[key]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
 
       {hasActiveFilters(filters) ? (
@@ -269,18 +281,20 @@ function FacetMenu({
       <DropdownMenuContent align="start" className="min-w-44">
         <DropdownMenuLabel>{facet.label}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {facet.options.map((option) => (
-          <DropdownMenuCheckboxItem
-            key={option.value}
-            checked={selected.includes(option.value)}
-            // Radix closes on select by default; filtering is usually a
-            // multi-step action, so keep the menu open.
-            onSelect={(event) => event.preventDefault()}
-            onCheckedChange={() => onToggle(option.value)}
-          >
-            {option.label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        <FilteredOptions options={facet.options} label={`Find ${facet.label.toLowerCase()}`}>
+          {(option) => (
+            <DropdownMenuCheckboxItem
+              key={option.value}
+              checked={selected.includes(option.value)}
+              // Radix closes on select by default; filtering is usually a
+              // multi-step action, so keep the menu open.
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={() => onToggle(option.value)}
+            >
+              {option.label}
+            </DropdownMenuCheckboxItem>
+          )}
+        </FilteredOptions>
       </DropdownMenuContent>
     </DropdownMenu>
   );

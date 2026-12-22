@@ -56,7 +56,7 @@ export function UserMenu({ email }: { email: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label={`Account: ${email}`}>
-          <span className="flex size-6 items-center justify-center rounded-full bg-accent text-[0.6875rem] font-medium text-accent-foreground">
+          <span className="flex size-6 items-center justify-center rounded-full bg-accent text-xs font-medium text-accent-foreground">
             {initials(email)}
           </span>
         </Button>

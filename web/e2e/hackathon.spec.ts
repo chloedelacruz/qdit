@@ -121,7 +121,7 @@ test("the admin adds a judge by username", async ({ browser }) => {
 
   await page.getByLabel("Username").fill(fx.judge.username);
   // Role defaults to Judge.
-  await page.getByRole("button", { name: "Add or change" }).click();
+  await page.getByRole("button", { name: "Save staff member" }).click();
   await expect(page.getByText("Staff updated.")).toBeVisible();
 
   const staff = page.getByRole("list", { name: "Staff" });

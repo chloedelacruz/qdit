@@ -61,7 +61,11 @@ export default async function ProjectMilestonesPage({
         info="Proposed → Submitted → Approved. Each one carries its own proof of work."
         actions={
           <CreateGate allowed={canEdit} label="New milestone">
-            <CreateMilestoneDialog projectId={project.id} />
+            <CreateMilestoneDialog
+              projectId={project.id}
+              // The empty list below has the filled one.
+              variant={page.total === 0 ? "outline" : undefined}
+            />
           </CreateGate>
         }
       />
@@ -69,7 +73,8 @@ export default async function ProjectMilestonesPage({
       <FilterBar
         filters={filters}
         placeholder="Search milestones…"
-        sorts={["updated", "name", "progress", "due"]}
+        sorts={["manual", "name", "progress", "due"]}
+        defaultSort="manual"
         facets={[
           {
             key: "status",

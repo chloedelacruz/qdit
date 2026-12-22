@@ -8,15 +8,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const buildPayment = vi.fn();
 const submitPayment = vi.fn();
+const checkPayment = vi.fn();
 vi.mock("@/lib/payment/horizon", () => ({
   buildPayment: (...args: unknown[]) => buildPayment(...args),
   submitPayment: (...args: unknown[]) => submitPayment(...args),
+  checkPayment: (...args: unknown[]) => checkPayment(...args),
 }));
 
 const getUser = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({ getUser: () => getUser() }));
 
-const { preparePayment, sendPayment } = await import("./actions");
+const { checkPaymentStatus, preparePayment, sendPayment } = await import("./actions");
 
 const SIGNER = Keypair.random().publicKey();
 const DEST = Keypair.random().publicKey();
@@ -129,17 +131,48 @@ describe("sendPayment", () => {
     await expect(sendPayment("XDR", expected)).resolves.toEqual({ ok: false, error: "Transaction h failed on chain." });
   });
 
-  it("a refused envelope or a network error is reported, not thrown", async () => {
+  it("a refused envelope is reported, not thrown", async () => {
     submitPayment.mockRejectedValueOnce(new Error("The signed transaction pays a different account."));
     await expect(sendPayment("XDR", expected)).resolves.toEqual({
       ok: false,
       error: "The signed transaction pays a different account.",
     });
+  });
 
-    submitPayment.mockRejectedValueOnce("fetch failed");
-    await expect(sendPayment("XDR", expected)).resolves.toEqual({
-      ok: false,
-      error: "Could not reach the network. Try again in a moment.",
-    });
+  it("an unclear outcome is pending, with the hash and no advice to retry", async () => {
+    submitPayment.mockResolvedValueOnce({ pending: true, txHash: "h" });
+    await expect(sendPayment("XDR", expected)).resolves.toEqual({ ok: false, pending: true, txHash: "h" });
+  });
+});
+
+describe("checkPaymentStatus", () => {
+  const receipt = { txHash: "h", ledger: 5, successful: true, signer: SIGNER };
+
+  it("an expired session leaves the payment pending", async () => {
+    getUser.mockResolvedValueOnce(null);
+    await expect(checkPaymentStatus("XDR")).resolves.toMatchObject({ ok: false, pending: true });
+    expect(checkPayment).not.toHaveBeenCalled();
+  });
+
+  it("found and successful is the receipt", async () => {
+    checkPayment.mockResolvedValueOnce({ state: "found", result: receipt });
+    await expect(checkPaymentStatus("XDR")).resolves.toEqual({ ok: true, data: receipt });
+    expect(checkPayment).toHaveBeenCalledWith("XDR", "testnet");
+  });
+
+  it("found but failed is a definite error", async () => {
+    checkPayment.mockResolvedValueOnce({ state: "found", result: { ...receipt, successful: false } });
+    await expect(checkPaymentStatus("XDR")).resolves.toEqual({ ok: false, error: "Transaction h failed on chain." });
+  });
+
+  it("expired is a definite error that allows sending again", async () => {
+    checkPayment.mockResolvedValueOnce({ state: "expired" });
+    const result = await checkPaymentStatus("XDR");
+    expect(result).toEqual({ ok: false, error: expect.stringContaining("You can send it again") });
+  });
+
+  it("still unknown stays pending", async () => {
+    checkPayment.mockResolvedValueOnce({ state: "pending", txHash: "h" });
+    await expect(checkPaymentStatus("XDR")).resolves.toEqual({ ok: false, pending: true, txHash: "h" });
   });
 });

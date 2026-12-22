@@ -67,15 +67,19 @@ export function StaffLeaderboard({ slug, rows }: { slug: string; rows: Leaderboa
             <TableHead className="text-right">AI /100</TableHead>
             {CRITERION_KEYS.map((key) => (
               <TableHead key={key} className="text-right">
-                <abbr title={`${CRITERION_NAME[key]} (0-10)`} className="no-underline">
-                  {CRITERION_SHORT[key]}
-                </abbr>
+                <Hint label={`${CRITERION_NAME[key]} (0-10)`}>
+                  <button type="button" aria-label={CRITERION_NAME[key]} className="focus-ring rounded-sm">
+                    {CRITERION_SHORT[key]}
+                  </button>
+                </Hint>
               </TableHead>
             ))}
             <TableHead className="text-right">
-              <abbr title="Spread: highest minus lowest run total" className="no-underline">
-                Spread
-              </abbr>
+              <Hint label="Highest minus lowest run total">
+                <button type="button" className="focus-ring rounded-sm">
+                  Spread
+                </button>
+              </Hint>
             </TableHead>
             <TableHead>Flags</TableHead>
             <TableHead>Finalist</TableHead>

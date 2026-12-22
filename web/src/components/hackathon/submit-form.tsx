@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Field, FormDialog, SelectField } from "@/components/form-dialog";
@@ -32,6 +33,7 @@ import { ICON } from "@/lib/icons";
 /** One project the caller may submit, as the page hands it over. */
 export type SubmitProject = {
   id: string;
+  slug: string;
   name: string;
   members: { id: string; name: string; username: string | null }[];
   /** A short line about the latest doqtri snapshot, already worded by the page. */
@@ -168,6 +170,9 @@ export function SubmitForm({
       title={label}
       description="Your qdit project, your latest doqtri snapshot, these images and your links are saved together as one submission. Changes you haven't submitted stay in this browser as a draft."
       submitLabel={(state) => (state.entryCheck ? "Check again" : "Submit")}
+      submitIcon={ICON.send}
+      // The draft is kept, so closing discards nothing.
+      confirmDiscard={false}
       successMessage="Submission received."
       action={action}
       singleSubmit
@@ -548,7 +553,15 @@ function SubmitFields({
             </ul>
           ) : (
             <p className="text-xs text-muted-foreground">
-              This project has no members to choose yet. Add them on the project&apos;s Members page.
+              This project has no members to choose yet.{" "}
+              {project ? (
+                <Link
+                  href={`/projects/${project.slug}/members`}
+                  className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground"
+                >
+                  Add them on the Members page
+                </Link>
+              ) : null}
             </p>
           )}
 

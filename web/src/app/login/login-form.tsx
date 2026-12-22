@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,8 @@ import { ICON } from "@/lib/icons";
 const EMPTY: AuthState = {};
 
 /**
- * Sign in with email and password — the recovery path, not the front door.
+ * Sign in with email and password: for a phone, or for someone who lost the
+ * wallet. Not the front door.
  *
  * This used to toggle between sign-in and sign-up. It no longer does, because
  * an account is not something you fill in a form to get: connecting a wallet
@@ -19,14 +20,24 @@ const EMPTY: AuthState = {};
  * the wallet does not lose the workspace, and this form is how the person who
  * lost it gets back in.
  *
- * So there is nothing here to sign *up* with. `signUp()` still exists in
- * ./actions.ts and nothing imports it; the note above it says why.
+ * So there is nothing here to sign *up* with. The note in ./actions.ts says why.
  */
 export function LoginForm({ next }: { next: string }) {
   const [state, formAction, pending] = useActionState(signIn, EMPTY);
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      action={formAction}
+      className="space-y-4"
+      noValidate
+      // React resets a form's fields once its `action` ends, even on an error.
+      // Dispatching from here keeps what was typed (same as FormDialog).
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       {/*
         Already sanitised by the page, and sanitised again by the action: a
         hidden field is still a field anyone can edit before posting.

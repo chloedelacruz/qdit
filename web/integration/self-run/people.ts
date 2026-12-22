@@ -58,5 +58,8 @@ export async function createProject(page: Page, prefix: string): Promise<{ name:
   await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("dialog")).toBeHidden({ timeout: 90_000 });
-  return { name, slug: name.replace(/ /g, "-") };
+  const slug = name.replace(/ /g, "-");
+  // The app opens the new project by itself.
+  await page.waitForURL(new RegExp(`/projects/${slug}$`));
+  return { name, slug };
 }

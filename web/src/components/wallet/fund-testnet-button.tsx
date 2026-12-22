@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { fundTestnetAccount } from "@/lib/wallet";
+import { fundTestnetAccount, messageOf } from "@/lib/wallet";
 import { ICON } from "@/lib/icons";
 
 /**
@@ -49,7 +49,7 @@ export function FundTestnetButton({
       toast.success("Funded with 10,000 test XLM");
       startTransition(() => onFunded?.());
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = messageOf(error);
 
       // Already funded is the goal state, not a failure. Refresh anyway — the
       // balance on screen is the thing that was wrong.

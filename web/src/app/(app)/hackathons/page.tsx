@@ -68,7 +68,7 @@ function HackathonCard({ h, now, canSubmit }: { h: OverviewHackathon; now: numbe
   return (
     <section aria-labelledby={`h-${h.id}`} className="surface rounded-xl border border-border">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 p-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 id={`h-${h.id}`} className="text-base font-semibold">
               <Link href={base} className="transition-qdit focus-ring rounded-sm hover:text-primary">
@@ -94,7 +94,10 @@ function HackathonCard({ h, now, canSubmit }: { h: OverviewHackathon; now: numbe
 
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild size="sm" variant="outline">
-            <Link href={base}>{h.role ? "Event page" : "Open"}</Link>
+            <Link href={base}>
+              <ICON.hackathon data-icon="inline-start" />
+              {h.role ? "Event page" : "Open"}
+            </Link>
           </Button>
           {showSubmit ? (
             <Button asChild size="sm">
@@ -106,12 +109,18 @@ function HackathonCard({ h, now, canSubmit }: { h: OverviewHackathon; now: numbe
           ) : null}
           {h.role ? (
             <Button asChild size="sm" variant="outline">
-              <Link href={`${base}/judge`}>Judging</Link>
+              <Link href={`${base}/judge`}>
+                <ICON.awaiting data-icon="inline-start" />
+                Judging
+              </Link>
             </Button>
           ) : null}
           {h.role === "admin" ? (
-            <Button asChild size="sm">
-              <Link href={`${base}/admin`}>Admin console</Link>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`${base}/admin`}>
+                <ICON.settings data-icon="inline-start" />
+                Admin console
+              </Link>
             </Button>
           ) : null}
         </div>

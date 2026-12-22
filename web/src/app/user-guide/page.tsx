@@ -25,8 +25,9 @@ import { ICON, type IconName } from "@/lib/icons";
  * in another window. Plain is the point, not a shortfall.
  *
  * The steps name real controls only. Every button, screen and label quoted here
- * is one that exists in the product — the status actions ("Submit for
- * approval", "Approve", "Reject"), the row-menu items ("Anchor proof on chain"),
+ * is one that exists in the product: the next-step buttons on a milestone's
+ * page ("Submit for approval", "Anchor proof on chain", "Approve", "Reject",
+ * "Approve on chain"), the row-menu items,
  * the anchor dialog's two buttons, the public link's copy and open buttons,
  * the mobile tab bar, and the wallet page. Where a detail could not be
  * confirmed, the instruction stays general and correct rather than inventing a
@@ -60,8 +61,12 @@ type Step = ReactNode | { before: ReactNode; do: ReactNode };
  */
 type Part = { label: string; icon?: IconName; text: ReactNode };
 
+/** How the contents list is grouped, in reading order. */
+const GROUPS = ["Setup", "Daily work", "Sharing and wallet", "Hackathons", "Reference"] as const;
+
 type Section = {
   id: string;
+  group: (typeof GROUPS)[number];
   icon: IconName;
   title: string;
   /** Descriptive lead. Keep to at most 25 words per sentence. */
@@ -81,6 +86,7 @@ type Section = {
 const SECTIONS: Section[] = [
   {
     id: "before-you-start",
+    group: "Setup",
     icon: "ready",
     title: "1. Before you start",
     lead: (
@@ -116,6 +122,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "sign-in",
+    group: "Setup",
     icon: "wallet",
     title: "2. Sign in with your wallet",
     lead: <>qdit uses your wallet as your identity. You do not type a password to sign in.</>,
@@ -152,6 +159,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "find-your-way",
+    group: "Setup",
     icon: "dashboard",
     title: "3. Find your way around",
     lead: (
@@ -169,9 +177,11 @@ const SECTIONS: Section[] = [
             project switcher. Inside a project, the sidebar lists{" "}
             <strong>Overview</strong>, <strong>Board</strong>,{" "}
             <strong>Milestones</strong>, <strong>Deployments</strong>,{" "}
-            <strong>Proofs</strong>, and <strong>Members</strong>. Below them are
-            the workspace pages, such as <strong>Dashboard</strong> and the{" "}
-            <strong>Proof registry</strong>. <strong>Wallet</strong> and{" "}
+            <strong>Proofs</strong>, and <strong>Members</strong>. Below them are{" "}
+            <strong>Dashboard</strong> and <strong>Projects</strong>. The lists
+            that cover all your projects, such as the{" "}
+            <strong>Proof registry</strong>, are under{" "}
+            <strong>Across projects</strong>. <strong>Wallet</strong> and{" "}
             <strong>Settings</strong> are at the bottom.
           </>
         ),
@@ -216,6 +226,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "hints",
+    group: "Setup",
     icon: "info",
     title: "4. Read icons, ⓘ bubbles, and greyed-out buttons",
     lead: (
@@ -273,6 +284,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "create-a-project",
+    group: "Daily work",
     icon: "project",
     title: "5. Create a project",
     lead: <>A project holds your tasks, milestones, and proof trail. You register it on the network once.</>,
@@ -285,8 +297,8 @@ const SECTIONS: Section[] = [
       </>,
       <>Type a name for the project.</>,
       <>
-        Check the URL slug. qdit fills it in from the name. You can edit it before
-        you save.
+        Open <strong>More details</strong> to check the URL slug. qdit fills it
+        in from the name. You can edit it before you save.
       </>,
       {
         before: <>The wallet you sign with becomes the only wallet that can approve or reject this project&apos;s milestones.</>,
@@ -313,6 +325,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "invite-your-team",
+    group: "Daily work",
     icon: "members",
     title: "6. Invite your team",
     lead: <>You can invite someone before they have a qdit account.</>,
@@ -354,6 +367,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "board",
+    group: "Daily work",
     icon: "board",
     title: "7. Add tasks and move them on the board",
     lead: <>The board shows your tasks in three columns: Todo, In Progress, and Done.</>,
@@ -390,6 +404,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "create-a-milestone",
+    group: "Daily work",
     icon: "milestone",
     title: "8. Create a milestone",
     lead: <>A milestone groups tasks into one result. You submit and prove a milestone, not a single task.</>,
@@ -410,6 +425,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "milestone-page",
+    group: "Daily work",
     icon: "milestone",
     title: "9. Open a milestone's page",
     lead: (
@@ -430,10 +446,17 @@ const SECTIONS: Section[] = [
       {
         label: "Header",
         icon: "milestone",
+        text: <>The title, the status, and the actions menu (⋯).</>,
+      },
+      {
+        label: "Next step",
         text: (
           <>
-            The title, the status control, and the actions menu (⋯). They work
-            the same as on a milestone row.
+            One line under the header. It says what happens next and has the
+            button for it: <strong>Submit for approval</strong>,{" "}
+            <strong>Anchor proof</strong>, <strong>Approve</strong>,{" "}
+            <strong>Reject</strong>, or <strong>Approve on chain</strong>. You
+            see only the steps that your role can do.
           </>
         ),
       },
@@ -447,8 +470,8 @@ const SECTIONS: Section[] = [
         icon: "anchor",
         text: (
           <>
-            Whether the proof is anchored, and on which network. A stale anchor
-            means the milestone changed after it was anchored. If the project is
+            Whether the proof is anchored, and on which network. <strong>Changed since anchoring</strong>{" "}
+            means the milestone changed after its proof was anchored. If the project is
             not registered, the line links to the project overview.
           </>
         ),
@@ -505,13 +528,14 @@ const SECTIONS: Section[] = [
   },
   {
     id: "submit-a-milestone",
+    group: "Daily work",
     icon: "anchor",
     title: "10. Submit a milestone for approval",
     lead: (
       <>
-        A submit does two things. First you move the milestone to Submitted. Then
-        you anchor its proof. To anchor means to write a proof hash to the
-        network. The proof hash is a SHA-256 fingerprint of the milestone.
+        Submitting takes two buttons. The first asks for approval. The second
+        anchors the proof: it writes a proof hash, a fingerprint of the
+        milestone, to the network.
       </>
     ),
     warn: (
@@ -521,98 +545,136 @@ const SECTIONS: Section[] = [
       </>
     ),
     steps: [
-      <>Open the milestone&apos;s page. Its status is Proposed.</>,
       <>
-        Open the status control and choose <strong>Submit for approval</strong>.
-        The status becomes Submitted.
+        Open the milestone&apos;s page. The next step is under the title.
       </>,
-      <>Open the actions menu (⋯) beside the title.</>,
-      {
-        before: <>The item is greyed out if the project is not registered. Its reason links to the overview.</>,
-        do: (
-          <>
-            Click <strong>Anchor proof on chain</strong>.
-          </>
-        ),
-      },
       <>
-        In the dialog, click <strong>Anchor proof</strong>. qdit checks the rules
-        and simulates the transaction.
+        Click <strong>Submit for approval</strong>. The status becomes
+        Submitted.
+      </>,
+      <>
+        Click <strong>Anchor proof</strong>. If no wallet is connected, click{" "}
+        <strong>Connect wallet</strong>.
       </>,
       <>Read the network fee that qdit shows. Nothing is sent yet.</>,
       <>
-        Click <strong>Sign and submit</strong>.
+        Click <strong>Sign and anchor</strong>.
       </>,
       <>Sign the transaction in the Varial extension.</>,
       <>
-        Wait for the ledger to record the proof. qdit shows the transaction hash
-        when it is done.
+        Wait for the message that the proof is written to the ledger.{" "}
+        <strong>View transaction</strong> opens it on the explorer.
       </>,
+      {
+        before: <>If qdit says <strong>Still confirming</strong>, do not sign again.</>,
+        do: (
+          <>
+            Wait, or click <strong>Check status</strong>.
+          </>
+        ),
+      },
     ],
     note: (
       <>
         The milestone content stays in qdit. Only the hash goes on the network,
-        which is what lets someone else check it later. You can also do every
-        step from the milestone&apos;s row on the Milestones page.
+        which is what lets someone else check it later. You can also do both
+        steps from the milestone&apos;s row on the Milestones page.
       </>
     ),
   },
   {
     id: "approve-or-reject",
+    group: "Daily work",
     icon: "awaiting",
     title: "11. Approve or reject a milestone",
     lead: <>Only the project owner can approve or reject a milestone. A member cannot.</>,
     warn: <>Sign an on-chain approval or rejection with the wallet that registered the project.</>,
     steps: [
-      <>Open the milestone&apos;s page. Its status is Submitted.</>,
-      <>Open its status control.</>,
       <>
-        Choose <strong>Approve</strong> or <strong>Reject</strong>.
+        Open the milestone&apos;s page. Its status is Submitted, and the next
+        step is under the title.
+      </>,
+      <>
+        Click <strong>Approve</strong> or <strong>Reject</strong>.
       </>,
       {
         before: <>A rejection needs a reason. Whoever submitted the milestone reads it.</>,
         do: <>Type the reason in the dialog.</>,
       },
       <>Confirm the decision. qdit saves it. The reason stays in qdit, not on the ledger.</>,
-      <>
-        To record the decision on the network, open the actions menu (⋯) and
-        click <strong>Approve on chain</strong> or <strong>Reject on chain</strong>.
-      </>,
+      {
+        before: <>You approved the milestone.</>,
+        do: (
+          <>
+            Click <strong>Approve on chain</strong>, then{" "}
+            <strong>Sign approval</strong>.
+          </>
+        ),
+      },
+      {
+        before: <>You rejected the milestone.</>,
+        do: (
+          <>
+            Click <strong>Reject on chain</strong> under the title, or in the
+            actions menu (⋯). Then click <strong>Sign rejection</strong>.
+          </>
+        ),
+      },
       <>Sign the transaction in the Varial extension.</>,
     ],
     note: (
       <>
         An approved milestone is final on the ledger. A rejected milestone can be
         re-submitted. Each decision appears in the milestone&apos;s History.
+        Some projects need more than one approval. Each approver signs with
+        their own wallet, and the page lists who has signed.
       </>
     ),
   },
   {
     id: "verify-a-proof",
+    group: "Sharing and wallet",
     icon: "proof",
     title: "12. Verify a proof on the ledger",
     lead: (
       <>
-        Anyone can check a proof against the ledger. The ledger is the public
-        record that the Stellar network keeps. You do not need to trust qdit.
+        Anyone can check a proof against the ledger, with no account. The ledger
+        is the public record that the Stellar network keeps. You do not need to
+        trust qdit.
       </>
     ),
     steps: [
       <>
-        Open the <strong>Proof registry</strong> page. On a phone, it is under{" "}
-        <strong>More</strong>.
+        Open the{" "}
+        <Link href="/verify" className="underline underline-offset-2 hover:text-foreground">
+          Verify a hash
+        </Link>{" "}
+        page.
       </>,
-      <>Paste a contract ID or a transaction hash into the search box.</>,
-      <>Read the answer. qdit shows which record the identifier belongs to.</>,
-      <>Open the hash on stellar.expert. Every hash links to the explorer.</>,
+      <>Paste the transaction hash of the proof. Choose its network.</>,
       <>
-        Compare the proof hash on the explorer with the one in qdit. A match
-        confirms the record.
+        Click <strong>Verify</strong>.
+      </>,
+      <>
+        Read the answer. It shows if the transaction succeeded, when, and which
+        account signed it.
+      </>,
+      <>Click the transaction hash to open it on stellar.expert.</>,
+      <>
+        Compare the proof hash on the explorer with the one on the
+        milestone&apos;s public page. A match confirms the record.
       </>,
     ],
+    note: (
+      <>
+        Signed in, you can also use the <strong>Proof registry</strong> page. It
+        has the same check, next to your team&apos;s own records.
+      </>
+    ),
   },
   {
     id: "publish-and-share",
+    group: "Sharing and wallet",
     icon: "public",
     title: "13. Publish a milestone and share the public proof link",
     lead: (
@@ -651,6 +713,7 @@ const SECTIONS: Section[] = [
   },
   {
     id: "wallet-page",
+    group: "Sharing and wallet",
     icon: "wallet",
     title: "14. Use the wallet page",
     lead: <>The wallet page shows your account and lets you send XLM. It reads your balance from the network.</>,
@@ -668,12 +731,22 @@ const SECTIONS: Section[] = [
       <>
         Click <strong>Send XLM</strong>.
       </>,
+      <>Check the amount, the address and the fee. Then click <strong>Send</strong> again.</>,
       <>Sign the transaction in the Varial extension.</>,
       <>Wait for the receipt. qdit shows the transaction hash and the ledger number.</>,
+      {
+        before: <>If qdit says it is checking whether the payment went through, do not send it again.</>,
+        do: (
+          <>
+            Wait, or click <strong>Check status</strong>.
+          </>
+        ),
+      },
     ],
   },
   {
     id: "hackathon",
+    group: "Hackathons",
     icon: "send",
     title: "15. Submit to a hackathon",
     lead: (
@@ -751,10 +824,12 @@ const SECTIONS: Section[] = [
 ];
 
 /** The legend's entry in "On this page"; its body is `IconLegend`. */
-const LEGEND = { id: "icons", icon: "guide", title: "Icon legend" } as const satisfies Pick<
-  Section,
-  "id" | "icon" | "title"
->;
+const LEGEND = {
+  id: "icons",
+  group: "Reference",
+  icon: "guide",
+  title: "Icon legend",
+} as const satisfies Pick<Section, "id" | "group" | "icon" | "title">;
 
 /**
  * The staff procedure (WP-4.7, QDIT-48), kept apart from SECTIONS so the
@@ -765,6 +840,7 @@ const LEGEND = { id: "icons", icon: "guide", title: "Icon legend" } as const sat
 const STAFF_SECTIONS: Section[] = [
   {
     id: "hackathon-staff",
+    group: "Hackathons",
     icon: "members",
     title: "16. Run a hackathon as staff",
     lead: (
@@ -786,7 +862,7 @@ const STAFF_SECTIONS: Section[] = [
       </>,
       <>
         Under <strong>Staff</strong>, type a username and choose Admin or Judge.
-        Click <strong>Add or change</strong>.
+        Click <strong>Save staff member</strong>.
       </>,
       <>
         Check each entry under <strong>Submissions</strong>. Point at a rule to
@@ -840,6 +916,53 @@ const STAFF_SECTIONS: Section[] = [
 /** Every procedure, in reading order. */
 const ALL_SECTIONS: Section[] = [...SECTIONS, ...STAFF_SECTIONS];
 
+/** The short path at the top. Each step links to the section with the detail. */
+const FIRST_MILESTONE: { id: string; title: string; text: ReactNode }[] = [
+  {
+    id: "sign-in",
+    title: "Sign in",
+    text: <>Install the Varial wallet, then connect it in a desktop browser.</>,
+  },
+  {
+    id: "create-a-project",
+    title: "Create a project",
+    text: <>Confirm the registration in your wallet.</>,
+  },
+  {
+    id: "create-a-milestone",
+    title: "Create a milestone",
+    text: <>Then open its page. The next step is always under the title.</>,
+  },
+  {
+    id: "submit-a-milestone",
+    title: "Submit it",
+    text: (
+      <>
+        Click <strong>Submit for approval</strong>.
+      </>
+    ),
+  },
+  {
+    id: "submit-a-milestone",
+    title: "Anchor the proof",
+    text: (
+      <>
+        Click <strong>Anchor proof</strong> and sign.
+      </>
+    ),
+  },
+  {
+    id: "approve-or-reject",
+    title: "Approve it",
+    text: (
+      <>
+        The project owner clicks <strong>Approve</strong>, then{" "}
+        <strong>Approve on chain</strong>.
+      </>
+    ),
+  },
+];
+
 /** The words a first-time reader meets in the steps, explained once. */
 const TERMS: { term: string; meaning: ReactNode }[] = [
   { term: "wallet", meaning: <>The Varial extension. It holds your Stellar account and signs for you.</> },
@@ -855,7 +978,7 @@ const TERMS: { term: string; meaning: ReactNode }[] = [
 export default function UserGuidePage() {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-5 sm:px-6">
+      <header className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-5 sm:px-6 lg:max-w-5xl">
         <Link href="/" className="transition-qdit shrink-0 hover:opacity-80">
           <QditLogo />
         </Link>
@@ -864,94 +987,132 @@ export default function UserGuidePage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16 sm:px-6">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          User guide
-        </p>
-        <h1 className="mt-1 text-lg font-semibold">How to use qdit</h1>
+      {/* From `lg` the contents list is a sticky column on the left. In the
+          markup it stays between the intro and the sections, where a phone
+          shows it. */}
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-16 sm:px-6 lg:grid lg:max-w-5xl lg:grid-cols-[14rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+        <div className="lg:col-start-2 lg:row-start-1">
+          <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            User guide
+          </p>
+          <h1 className="mt-1 text-lg font-semibold">How to use qdit</h1>
 
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">
-          qdit is a task hub for Stellar teams. You track your work in a project.
-          You anchor a proof of each milestone on the Stellar network. Sections 1
-          to 4 cover setup and how to find your way. The rest are short, numbered
-          procedures. Follow the steps in order. The icon legend at the end names
-          every icon in qdit.
-        </p>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            qdit is a task hub for Stellar teams. You track your work in a project.
+            You anchor a proof of each milestone on the Stellar network. Start with
+            the short path below. Each step links to the section that explains it.
+          </p>
 
-        {/* Reference material recedes: the glossary sits on the sunken plane,
-            because it is looked up, not read straight through (spec §Visual
-            Priority). */}
-        <section aria-labelledby="terms" className="well mt-6 rounded-xl border border-border p-4">
-          <h2 id="terms" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Words in this guide
-          </h2>
-          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            {TERMS.map(({ term, meaning }) => (
-              <div key={term} className="text-sm">
-                <dt className="inline font-medium">{term}</dt>{" "}
-                <dd className="inline text-muted-foreground">— {meaning}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        {/* On this page. Plain jump links; hover resolves to the foreground
-            rather than the accent, which stays reserved for state. */}
-        <nav aria-label="On this page" className="mt-8">
-          <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            On this page
-          </h2>
-          <ol className="mt-3 space-y-1.5">
-            {[...ALL_SECTIONS, LEGEND].map((section) => {
-              const Icon = ICON[section.icon];
-              return (
-                <li key={section.id}>
-                  <Link
-                    href={`#${section.id}`}
-                    className="transition-qdit flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon className="size-3.5 shrink-0" aria-hidden />
-                    {section.title}
-                  </Link>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
-
-        <div className="mt-4 divide-y divide-border">
-          {ALL_SECTIONS.map((section) => (
-            <Procedure key={section.id} section={section} />
-          ))}
-
-          {/* Reference, like the glossary: looked up, not followed, so it has
-              no steps — just every concept glyph with its name. */}
-          <section id={LEGEND.id} aria-labelledby={`${LEGEND.id}-title`} className="scroll-mt-20 py-8">
-            <h2 id={`${LEGEND.id}-title`} className="flex items-center gap-2 text-base font-semibold">
-              <ICON.guide className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              {LEGEND.title}
+          <section
+            aria-labelledby="first-milestone"
+            className="surface-primary mt-6 rounded-xl border border-border-strong p-4"
+          >
+            <h2 id="first-milestone" className="text-base font-semibold">
+              Your first milestone
             </h2>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Each icon in qdit means one thing, everywhere it appears. Where an
-              icon has no word beside it, its tooltip shows the name below.
-            </p>
-            <div className="mt-5">
-              <IconLegend />
-            </div>
+            <ol className="mt-3 list-decimal space-y-2.5 pl-5 text-sm leading-6 marker:text-xs marker:font-medium marker:text-muted-foreground">
+              {FIRST_MILESTONE.map(({ id, title, text }) => (
+                <li key={title} className="pl-1">
+                  <Link
+                    href={`#${id}`}
+                    className="font-medium underline underline-offset-2 hover:text-foreground"
+                  >
+                    {title}
+                  </Link>
+                  . <span className="text-muted-foreground">{text}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {/* Reference material recedes: the glossary sits on the sunken plane,
+              because it is looked up, not read straight through (spec §Visual
+              Priority). */}
+          <section aria-labelledby="terms" className="well mt-6 rounded-xl border border-border p-4">
+            <h2 id="terms" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              Words in this guide
+            </h2>
+            <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              {TERMS.map(({ term, meaning }) => (
+                <div key={term} className="text-sm">
+                  <dt className="inline font-medium">{term}</dt>{" "}
+                  <dd className="inline text-muted-foreground">— {meaning}</dd>
+                </div>
+              ))}
+            </dl>
           </section>
         </div>
 
-        <p className="mt-10 text-xs text-muted-foreground">
-          Ready to start?{" "}
-          <Link href="/" className="underline underline-offset-2 hover:text-foreground">
-            Open qdit
-          </Link>{" "}
-          or{" "}
-          <Link href="/proofs" className="underline underline-offset-2 hover:text-foreground">
-            verify a proof
-          </Link>
-          .
-        </p>
+        {/* On this page. Plain jump links; hover resolves to the foreground
+            rather than the accent, which stays reserved for state. */}
+        <nav
+          aria-label="On this page"
+          className="mt-8 lg:sticky lg:top-6 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:max-h-[calc(100dvh-3rem)] lg:self-start lg:overflow-y-auto"
+        >
+          <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            On this page
+          </h2>
+          {GROUPS.map((group) => (
+            <div key={group} className="mt-4">
+              <h3 className="text-sm font-medium">{group}</h3>
+              <ul className="mt-1.5 space-y-1.5 pointer-coarse:space-y-0">
+                {[...ALL_SECTIONS, LEGEND]
+                  .filter((section) => section.group === group)
+                  .map((section) => {
+                    const Icon = ICON[section.icon];
+                    return (
+                      <li key={section.id}>
+                        <Link
+                          href={`#${section.id}`}
+                          className="transition-qdit flex items-start gap-2 text-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-3"
+                        >
+                          <Icon className="mt-[3px] size-3.5 shrink-0" aria-hidden />
+                          {section.title}
+                        </Link>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div className="mt-4 lg:col-start-2 lg:row-start-2">
+          <div className="divide-y divide-border">
+            {ALL_SECTIONS.map((section) => (
+              <Procedure key={section.id} section={section} />
+            ))}
+
+            {/* Reference, like the glossary: looked up, not followed, so it has
+                no steps — just every concept glyph with its name. */}
+            <section id={LEGEND.id} aria-labelledby={`${LEGEND.id}-title`} className="scroll-mt-20 py-8">
+              <h2 id={`${LEGEND.id}-title`} className="flex items-center gap-2 text-base font-semibold">
+                <ICON.guide className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                {LEGEND.title}
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                Each icon in qdit means one thing, everywhere it appears. Where an
+                icon has no word beside it, its tooltip shows the name below.
+              </p>
+              <div className="mt-5">
+                <IconLegend />
+              </div>
+              <BackToTop />
+            </section>
+          </div>
+
+          <p className="mt-10 text-xs text-muted-foreground">
+            Ready to start?{" "}
+            <Link href="/" className="underline underline-offset-2 hover:text-foreground">
+              Open qdit
+            </Link>{" "}
+            or{" "}
+            <Link href="/verify" className="underline underline-offset-2 hover:text-foreground">
+              verify a proof
+            </Link>
+            .
+          </p>
+        </div>
       </main>
     </div>
   );
@@ -1024,7 +1185,21 @@ function Procedure({ section }: { section: Section }) {
       {section.note ? (
         <p className="mt-3 text-sm leading-6 text-muted-foreground">{section.note}</p>
       ) : null}
+
+      <BackToTop />
     </section>
+  );
+}
+
+/** Only below `lg`, where the contents list is not on screen. */
+function BackToTop() {
+  return (
+    <Link
+      href="#top"
+      className="transition-qdit mt-3 inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground lg:hidden"
+    >
+      Back to top
+    </Link>
   );
 }
 

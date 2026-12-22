@@ -11,6 +11,7 @@ import {
   loadConsent,
   parseAuthorizationId,
 } from "@/lib/auth/oauth-consent";
+import { ICON } from "@/lib/icons";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { ConsentForm } from "./consent-form";
 
@@ -34,12 +35,6 @@ export const metadata: Metadata = { title: "Connect an app" };
  * Outside the (app) route group on purpose: this is a decision screen for
  * someone mid-way through another app, and the sidebar would be a set of exits
  * that strand the request.
- */
-/*
- * No icons in the two lists. A column of ticks beside "will be able to" is a
- * checklist, which the design language rules out, and ICON.ready means a setup
- * step the browser detected — not a permission. Weight and colour carry the
- * difference between the lists instead.
  */
 export default async function ConsentPage({
   searchParams,
@@ -102,19 +97,19 @@ export default async function ConsentPage({
           <h2 className="text-xs font-medium text-muted-foreground">It will be able to</h2>
           <ul className="space-y-1.5">
             {APP_ACCESS.can.map((line) => (
-              <li key={line} className="text-sm">
+              <AccessLine key={line} allowed>
                 {line}
-              </li>
+              </AccessLine>
             ))}
             {request.scopes.map((line) => (
-              <li key={line.scope} className="text-sm">
+              <AccessLine key={line.scope} allowed>
                 {line.label}
                 {line.label !== line.scope ? (
                   <span className="ml-1.5 font-mono text-xs text-muted-foreground">
                     {line.scope}
                   </span>
                 ) : null}
-              </li>
+              </AccessLine>
             ))}
           </ul>
         </section>
@@ -123,9 +118,9 @@ export default async function ConsentPage({
           <h2 className="text-xs font-medium text-muted-foreground">It will not be able to</h2>
           <ul className="space-y-1.5">
             {APP_ACCESS.cannot.map((line) => (
-              <li key={line} className="text-sm text-muted-foreground">
+              <AccessLine key={line} allowed={false}>
                 {line}
-              </li>
+              </AccessLine>
             ))}
           </ul>
           <p className="text-xs text-muted-foreground">
@@ -144,6 +139,17 @@ export default async function ConsentPage({
         <ConsentForm authorizationId={request.authorizationId} clientName={request.client.name} />
       </div>
     </ConsentShell>
+  );
+}
+
+/** The heading above says which list it is; the mark says it again on each line. */
+function AccessLine({ allowed, children }: { allowed: boolean; children: React.ReactNode }) {
+  const Icon = allowed ? ICON.selected : ICON.close;
+  return (
+    <li className={allowed ? "flex gap-2 text-sm" : "flex gap-2 text-sm text-muted-foreground"}>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </li>
   );
 }
 

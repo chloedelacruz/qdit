@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { loginPath } from "@/lib/auth/next-path";
 import { completeWalletRegistration, type RegisterState } from "./actions";
 import { ICON } from "@/lib/icons";
 
@@ -35,7 +37,18 @@ export function RegisterForm({
   );
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      action={formAction}
+      className="space-y-4"
+      noValidate
+      // React resets a form's fields once its `action` ends, even on an error.
+      // Dispatching from here keeps what was typed (same as FormDialog).
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       <input type="hidden" name="next" value={next} />
 
       <div className="space-y-1.5">
@@ -109,6 +122,14 @@ export function RegisterForm({
       {state.error ? (
         <p role="alert" className="text-xs text-destructive">
           {state.error}
+          {state.reconnect ? (
+            <>
+              {" "}
+              <Link href={loginPath(next)} className="underline underline-offset-2">
+                Go to sign in
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
 

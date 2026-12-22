@@ -34,12 +34,16 @@ test.describe("stellar proof fields", () => {
     await page.goto(`/projects/${PROJECT.slug}`);
 
     const contractId = await page
+      .getByRole("region", { name: /^On chain/ })
       .locator('[data-slot="hash"]')
       .first()
       .getAttribute("title");
 
     await expect(
-      page.getByRole("link", { name: "View contract on stellar.expert" }).first(),
+      page
+        .getByRole("region", { name: /^On chain/ })
+        .getByRole("link", { name: "View contract on stellar.expert" })
+        .first(),
     ).toHaveAttribute(
       "href",
       `https://stellar.expert/explorer/testnet/contract/${contractId}`,

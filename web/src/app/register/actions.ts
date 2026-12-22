@@ -42,6 +42,8 @@ import { getUser } from "@/lib/supabase/server";
 
 export type RegisterState = {
   error?: string;
+  /** The only way on is to connect the wallet again, so the form links to /login. */
+  reconnect?: boolean;
   fieldErrors?: Partial<Record<"username" | "email" | "password", string>>;
 };
 
@@ -93,6 +95,7 @@ function describe(outcome: Exclude<RegistrationOutcome, { status: "created" }>):
       // them into it.
       return {
         error: "That wallet was just registered. Connect it again to sign in.",
+        reconnect: true,
       };
 
     case "failed":
@@ -148,6 +151,7 @@ export async function completeWalletRegistration(
     if (!address) {
       return {
         error: "That took too long, or the wallet proof expired. Connect again.",
+        reconnect: true,
       };
     }
 

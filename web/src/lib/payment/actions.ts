@@ -2,6 +2,7 @@
 
 import {
   buildPayment,
+  checkPayment,
   submitPayment,
   type PaymentKind,
   type PaymentResult,
@@ -32,6 +33,7 @@ export type PreparedPayment = {
   kind: PaymentKind;
   destination: string;
   amount: string;
+  fee: string;
   network: StellarNetwork;
 };
 
@@ -39,7 +41,14 @@ type Prepared =
   | { ok: true; data: PreparedPayment }
   | { ok: false; error?: string; fieldErrors?: Record<string, string> };
 
-type Sent = { ok: true; data: PaymentResult } | { ok: false; error: string };
+/**
+ * `pending` means nobody knows yet: the caller must not offer to send again.
+ * Every other `ok: false` is definite, and no payment was made.
+ */
+export type Sent =
+  | { ok: true; data: PaymentResult }
+  | { ok: false; pending?: false; error: string }
+  | { ok: false; pending: true; txHash: string | null; error?: string };
 
 /** Signed-in check only. The key is the authority on spending, not the session. */
 async function gate(): Promise<string | null> {
@@ -94,23 +103,52 @@ export async function sendPayment(
 
   try {
     const result = await submitPayment(signedXdr, expected, NETWORK);
-
-    // Included in a ledger and rejected by it are different outcomes, and the
-    // SDK only throws for the second. Reported rather than swallowed, so the UI
-    // never shows a green tick over a failed transaction.
-    if (!result.successful) {
-      return { ok: false, error: `Transaction ${result.txHash} failed on chain.` };
-    }
-
-    return { ok: true, data: result };
+    if ("pending" in result) return { ok: false, pending: true, txHash: result.txHash };
+    return settled(result);
   } catch (error) {
-    return { ok: false, error: describe(error) };
+    // Definite: `submitPayment` returns, rather than throws, what is unclear.
+    return { ok: false, error: messageOf(error) };
   }
+}
+
+/** Asks the ledger about a payment `sendPayment` could not settle. */
+export async function checkPaymentStatus(signedXdr: string): Promise<Sent> {
+  // Not a verdict on the payment, so it stays pending.
+  const denied = await gate();
+  if (denied) return { ok: false, pending: true, txHash: null, error: denied };
+
+  try {
+    const check = await checkPayment(signedXdr, NETWORK);
+    if (check.state === "found") return settled(check.result);
+    if (check.state === "pending") return { ok: false, pending: true, txHash: check.txHash };
+    return {
+      ok: false,
+      error: "The payment did not go through, and it no longer can. You can send it again.",
+    };
+  } catch (error) {
+    // An envelope that cannot be read was refused before it was ever sent.
+    return { ok: false, error: messageOf(error) };
+  }
+}
+
+/**
+ * Included in a ledger and rejected by it are different outcomes, and the SDK
+ * only throws for the second. Reported rather than swallowed, so the UI never
+ * shows a green tick over a failed transaction.
+ */
+function settled(result: PaymentResult): Sent {
+  return result.successful
+    ? { ok: true, data: result }
+    : { ok: false, error: `Transaction ${result.txHash} failed on chain.` };
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** Network failures arrive as thrown objects; surface the useful part. */
 function describe(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
+  const message = messageOf(error);
 
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|timeout/i.test(message)) {
     return "Could not reach the network. Try again in a moment.";

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ACROSS_PROJECTS_NAV,
   FOOTER_NAV,
   HELP_NAV,
+  WORKSPACE_HOME_NAV,
   WORKSPACE_NAV,
   isActive,
   mobileTabs,
@@ -101,6 +103,13 @@ describe("mobileTabs", () => {
     for (const tab of [...mobileTabs(undefined), ...mobileTabs(SLUG)]) {
       expect(Boolean(tab.exact)).toBe(sidebar.get(tab.href));
     }
+  });
+});
+
+describe("the workspace nav inside a project", () => {
+  it("keeps only the way out in view and every other list behind the disclosure", () => {
+    expect(WORKSPACE_HOME_NAV.map((entry) => entry.label)).toEqual(["Dashboard", "Projects"]);
+    expect([...WORKSPACE_HOME_NAV, ...ACROSS_PROJECTS_NAV]).toEqual(WORKSPACE_NAV);
   });
 });
 

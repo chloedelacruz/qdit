@@ -57,7 +57,7 @@ Use lowercase "qdit" wordmark.
 
 ## Iconography
 
-Icons follow: - 2px optical stroke - Rounded ends - 24px grid -
+Icons follow: - 1.5px optical stroke - Rounded ends - 24px grid -
 Geometric - Minimal detail
 
 Avoid literal blockchain or crypto imagery.
@@ -132,7 +132,7 @@ to read as a title.
 
   Token         Size     Use
   ------------- -------- --------------------------------------------
-  `text-xs`     11px     Meta lines, uppercase section labels, counts
+  `text-xs`     12px     Meta lines, uppercase section labels, counts
   `text-sm`     13px     **Default.** Body, rows, controls, nav
   `text-base`   14px     Emphasis inside dense contexts
   `text-lg`     16px     Page titles
@@ -260,6 +260,29 @@ communicating state, it stays neutral.
 -   Gentle opacity transitions
 -   Every one of the above collapses under
     `prefers-reduced-motion`
+
+## Interaction Rules
+
+Decided in the UI/UX overhaul (WP-4.11, QDIT-103). Where these and an older
+line in this file disagree, these win.
+
+-   **Text** is 12px or larger. 11px is only for initials and the count on a
+    badge.
+-   **Contrast**: text and status colours reach 4.5:1 and field outlines 3:1,
+    in both themes.
+-   **Touch**: controls are at least 44px under a finger. Fields use 16px text
+    on a phone, or iOS zooms the page.
+-   **Row menus** (⋯) are always visible in the muted colour. This replaces
+    showing them on hover (QDIT-34).
+-   **One next step**: the milestone page has one strip that names the next
+    step for this person, or says who it is waiting for. The rule lives in
+    `nextStep()` in `web/src/lib/anchor-state.ts`.
+-   **Status**: a normal state has no badge. A status that can be changed looks
+    like a control; one that can't is flat.
+-   **Unclear transactions**: the hash is kept before sending, and the app looks
+    it up before it offers to sign again.
+-   **Forms** ask before typed text is discarded.
+-   **After creating** something, open it.
 
 ## Do
 

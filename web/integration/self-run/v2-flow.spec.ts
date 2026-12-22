@@ -45,6 +45,7 @@ test("threshold 1, from the create dialog: the second signature is declined and 
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByText("You are not on the project's chain roster yet")).toBeVisible(SIGNED);
   await shot(page, "second-signature-declined");
+  await page.waitForURL(new RegExp(`/projects/${slug}$`));
 
   await page.goto(`/projects/${slug}`);
   const chain = page.locator("#chain");
@@ -81,6 +82,7 @@ test("2 of 3, from the Register button: four people, set up entirely in the app"
   await expect(page.getByText("Signing was cancelled. Nothing was created.")).toBeVisible(SIGNED);
   await page.getByRole("button", { name: "Create without registering" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
+  await page.waitForURL(new RegExp(`/projects/${slug}$`));
 
   for (const person of [submitter, second, third]) {
     await page.goto(`/projects/${slug}/members`);
@@ -126,14 +128,13 @@ test("2 of 3, from the Register button: four people, set up entirely in the app"
   await page.getByLabel("Title").fill("First release");
   await page.getByRole("button", { name: "Create milestone" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByRole("link", { name: "First release", exact: true }).click();
   await page.waitForURL(/\/milestones\/[0-9a-f-]{36}$/);
   const milestoneId = page.url().split("/").pop()!;
 
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(`/p/${slug}/${milestoneId}`);
   const approvals = visitor.locator('[data-slot="chain-approvals"]');
-  await expect(approvals).toContainText("Approvals needed: 2 of 3 approvers");
+  await expect(approvals).toContainText("2 approvals needed");
   for (const person of [owner, submitter, second, third]) {
     await expect(approvals.locator(`[title="${person.keypair.publicKey()}"]`)).toBeVisible();
   }

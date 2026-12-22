@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 
+import { cn } from "@/lib/utils";
+
 /**
  * Who approves this project's milestones on chain (QDIT-82). It picks the
  * contract: `milestone_proof` has one approver for good, `milestone_proof_v2`
@@ -77,17 +79,24 @@ function Option({
 }) {
   const id = useId();
   return (
-    <div className="flex items-start gap-2.5">
+    <div className="transition-qdit relative flex items-start gap-2.5 rounded-lg border border-border-strong p-3 has-checked:border-primary has-checked:bg-primary/5 has-enabled:hover:border-primary has-disabled:bg-muted/50">
       <input
         type="radio"
         id={id}
         aria-describedby={`${id}-detail`}
-        className="focus-ring mt-0.5 size-4 shrink-0 accent-primary disabled:opacity-50"
+        className="focus-ring relative z-10 mt-0.5 size-4 shrink-0 accent-primary disabled:opacity-50"
         onChange={onSelect}
         {...input}
       />
       <div className="min-w-0">
-        <label htmlFor={id} className={input.disabled ? "text-sm text-muted-foreground" : "text-sm"}>
+        {/* The label covers the card, so all of it is the radio's target. */}
+        <label
+          htmlFor={id}
+          className={cn(
+            "text-sm font-medium after:absolute after:inset-0 after:rounded-lg",
+            input.disabled ? "text-muted-foreground" : "after:cursor-pointer",
+          )}
+        >
           {label}
         </label>
         <p id={`${id}-detail`} className="text-xs leading-5 text-muted-foreground">

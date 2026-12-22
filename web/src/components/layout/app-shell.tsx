@@ -14,7 +14,15 @@ import type { NotificationRow } from "@/lib/queries";
 import { NotificationBell } from "./notification-bell";
 import { MobileTabBar } from "./mobile-tab-bar";
 import { NavigationProgress } from "./navigation-progress";
-import { FOOTER_NAV, HELP_NAV, WORKSPACE_NAV, projectNav } from "./nav-items";
+import {
+  ACROSS_PROJECTS_NAV,
+  FOOTER_NAV,
+  HELP_NAV,
+  WORKSPACE_HOME_NAV,
+  WORKSPACE_NAV,
+  projectNav,
+} from "./nav-items";
+import { RefreshOnFocus } from "./refresh-on-focus";
 import { ProjectSwitcher, type ProjectOption } from "./project-switcher";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
@@ -54,10 +62,18 @@ function SidebarBody({
         <>
           <SidebarNav items={projectNav(activeSlug)} onNavigate={onNavigate} />
           <Separator className="my-3" />
+          {/* The other lists repeat the project's own names, so in here they
+              wait behind a disclosure. */}
+          <SidebarNav
+            items={WORKSPACE_HOME_NAV}
+            label="Workspace"
+            more={{ label: "Across projects", items: ACROSS_PROJECTS_NAV }}
+            onNavigate={onNavigate}
+          />
         </>
-      ) : null}
-
-      <SidebarNav items={WORKSPACE_NAV} label="Workspace" onNavigate={onNavigate} />
+      ) : (
+        <SidebarNav items={WORKSPACE_NAV} label="Workspace" onNavigate={onNavigate} />
+      )}
 
       <div className="mt-auto pt-4">
         <SidebarNav items={FOOTER_NAV} label={withHelp ? "You" : undefined} onNavigate={onNavigate} />
@@ -104,6 +120,7 @@ export function AppShell({
       <Suspense fallback={null}>
         <NavigationProgress />
       </Suspense>
+      <RefreshOnFocus />
 
       {/* Solid, not translucent — the spec rules out glass, and depth here
           comes from the surface ladder instead. */}

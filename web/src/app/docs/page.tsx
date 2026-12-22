@@ -768,12 +768,12 @@ stellar contract info interface --id milestone_proof --network testnet`}</Code>
       </p>
       <p className="pt-2 text-xs text-muted-foreground">
         Prefer the app?{" "}
-        <Link href="/proofs" className="underline underline-offset-2 hover:text-foreground">
-          Open the proof registry
+        <Link href="/login" className="underline underline-offset-2 hover:text-foreground">
+          Sign in
         </Link>{" "}
         or{" "}
-        <Link href="/dashboard" className="underline underline-offset-2 hover:text-foreground">
-          the dashboard
+        <Link href="/verify" className="underline underline-offset-2 hover:text-foreground">
+          verify a proof
         </Link>
         .
       </p>

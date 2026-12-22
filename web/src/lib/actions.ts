@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect, RedirectType } from "next/navigation";
 import { z, type ZodError } from "zod";
 
 import {
@@ -53,8 +54,8 @@ export type ActionState = {
   pending?: boolean;
   txHash?: string;
   /**
-   * The id of the row a create made. Set only by `createProject`, so the
-   * dialog can go straight on to registering it on chain (QDIT-36).
+   * The id of the row a create made. Set by `createProject` and
+   * `createMilestone`, so the dialog can go on to it.
    */
   id?: string;
   /**
@@ -116,10 +117,15 @@ function revalidateAll(): void {
  * Deletes are all the same shape — an id, one table, RLS deciding whether it
  * lands. Returning `{ ok: true }` on a no-op row is deliberate: a delete whose
  * target is already gone got what it asked for.
+ *
+ * `leaveTo` is for a delete from the row's own page. Redirecting here, not in
+ * the browser afterwards, is what keeps that page from re-rendering as Not
+ * found on the way out.
  */
 async function deleteRow(
   table: "tasks" | "projects" | "milestones" | "stellar_proofs" | "deployments",
   id: string,
+  leaveTo?: string,
 ): Promise<ActionState> {
   const supabase = await createClient();
   const { error } = await supabase.from(table).delete().eq("id", id);
@@ -127,6 +133,7 @@ async function deleteRow(
   if (error) return { error: friendly(error.message, error.code) };
 
   revalidateAll();
+  if (leaveTo) redirect(leaveTo, RedirectType.replace);
   return { ok: true };
 }
 
@@ -402,8 +409,11 @@ export async function updateProject(
   return { ok: true };
 }
 
-export async function deleteProject(projectId: string): Promise<ActionState> {
-  return deleteRow("projects", projectId);
+export async function deleteProject(
+  projectId: string,
+  onOwnPage = false,
+): Promise<ActionState> {
+  return deleteRow("projects", projectId, onOwnPage ? "/projects" : undefined);
 }
 
 export async function createMilestone(
@@ -558,6 +568,9 @@ export async function updateMilestoneStatus(
 
   if (error) return { error: friendly(error.message, error.code) };
 
+  // Here, not at the end: the move stands even if the review below fails.
+  revalidateAll();
+
   /*
     Record the decision after the move, not with it.
 
@@ -591,12 +604,19 @@ export async function updateMilestoneStatus(
     }
   }
 
-  revalidateAll();
   return { ok: true };
 }
 
-export async function deleteMilestone(milestoneId: string): Promise<ActionState> {
-  return deleteRow("milestones", milestoneId);
+/** `leaveSlug` is the project's slug when deleting from the milestone's own page. */
+export async function deleteMilestone(
+  milestoneId: string,
+  leaveSlug?: string,
+): Promise<ActionState> {
+  return deleteRow(
+    "milestones",
+    milestoneId,
+    leaveSlug ? `/projects/${encodeURIComponent(leaveSlug)}/milestones` : undefined,
+  );
 }
 
 export async function createProof(_prev: ActionState, formData: FormData): Promise<ActionState> {

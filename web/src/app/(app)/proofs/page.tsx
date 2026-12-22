@@ -4,13 +4,14 @@ import Link from "next/link";
 import { DataList } from "@/components/data-list";
 import { ProofRowActions } from "@/components/entity-row-actions";
 import { FilterBar } from "@/components/filter-bar";
-import { HashLink } from "@/components/hash-link";
+import { IdentifierLookup } from "@/components/identifier-lookup";
+import { NoRowsAction } from "@/components/no-rows-action";
 import { PageHeader } from "@/components/page-header";
 import { ProofListRow } from "@/components/rows";
-import { VerifyTx } from "@/components/verify-tx";
 import { parseFilters, type SearchParams } from "@/lib/filters";
 import { ICON } from "@/lib/icons";
 import {
+  APP_NETWORK,
   canEditProof,
   getCurrentUserId,
   listMilestoneOptionsByProject,
@@ -50,9 +51,6 @@ export default async function ProofRegistryPage({
         info="Every contract ID, transaction hash and proof link recorded across the workspace. Records appear as milestones are submitted."
       />
 
-      {/* The registry stores what was pasted; this asks the ledger. */}
-      <VerifyTx />
-
       <FilterBar
         filters={filters}
         placeholder="Paste a contract ID or tx hash…"
@@ -77,7 +75,9 @@ export default async function ProofRegistryPage({
         ]}
       />
 
-      {looksLikeIdentifier ? <IdentifierResult query={filters.q} hits={hits} /> : null}
+      {looksLikeIdentifier ? (
+        <IdentifierResult key={filters.q} query={filters.q} hits={hits} />
+      ) : null}
 
       <DataList
         filters={filters}
@@ -90,6 +90,7 @@ export default async function ProofRegistryPage({
           title: "Nothing recorded yet",
           // One line (QDIT-34). Where records come from is the header's ⓘ.
           description: "Attach a contract ID or tx hash to a milestone to start.",
+          action: <NoRowsAction hasProjects={projects.length > 0} />,
         }}
       >
         {page.rows.map((proof) => (
@@ -135,14 +136,12 @@ function IdentifierResult({
         <p className="text-sm font-medium">
           Not recorded in this workspace
         </p>
-        {/* The explorer button on the hash below is the "you can still open
-            it" this used to spell out (QDIT-34). */}
         <p className="mt-1 text-xs text-muted-foreground">
           A valid {kind === "contract" ? "contract ID" : "transaction hash"}, but nothing here
           references it.
         </p>
         <div className="mt-2.5">
-          <HashLink value={query} kind={kind} network="mainnet" lead={10} tail={10} />
+          <IdentifierLookup value={query} kind={kind} defaultNetwork={APP_NETWORK} />
         </div>
       </div>
     );
@@ -160,7 +159,7 @@ function IdentifierResult({
       {hits.map((hit, index) => (
         <Link
           key={`${hit.projectSlug}-${hit.context}-${index}`}
-          href={`/projects/${hit.projectSlug}/proofs`}
+          href={hit.href}
           className="row focus-ring flex items-center gap-3 border-b border-border/70 px-4 py-2.5 last:border-b-0"
         >
           <span className="min-w-0 flex-1">
@@ -172,6 +171,13 @@ function IdentifierResult({
           <ICON.next className="size-4 shrink-0 text-muted-foreground" />
         </Link>
       ))}
+
+      {/* The registry stores what was pasted; this asks the ledger. */}
+      {kind === "tx" ? (
+        <div className="border-t border-border/70 px-4 py-2.5">
+          <IdentifierLookup value={query} kind="tx" defaultNetwork={hits[0].network} />
+        </div>
+      ) : null}
     </div>
   );
 }

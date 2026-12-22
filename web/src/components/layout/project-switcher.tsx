@@ -57,7 +57,7 @@ export function ProjectSwitcher({
           aria-label={active ? `Project: ${active.name}` : "Choose a project"}
         >
           <ICON.project className={cn("size-4 shrink-0", active && "text-primary")} />
-          <span className="truncate">{active ? active.name : "All projects"}</span>
+          <span className="truncate">{active ? active.name : "Choose a project"}</span>
           <ICON.chooser className="ml-auto size-3.5 shrink-0 opacity-50" />
         </Button>
       </DropdownMenuTrigger>

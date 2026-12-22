@@ -44,7 +44,8 @@ test("two people take a milestone from sign-up to public proof", async ({ browse
   await owner.page.getByRole("button", { name: "Create project" }).click();
   await expect(owner.page.getByRole("dialog")).toBeHidden({ timeout: 90_000 });
 
-  await owner.page.goto(`/projects/${slug}`);
+  // The app opens the new project by itself.
+  await owner.page.waitForURL(new RegExp(`/projects/${slug}$`));
   await expect(owner.page.locator("#chain").getByText("On chain", { exact: true })).toBeVisible();
   await owner.page.getByRole("button", { name: "Publish proofs" }).click();
   await expect(owner.page.getByText("Public proofs", { exact: true })).toBeVisible();
@@ -62,23 +63,20 @@ test("two people take a milestone from sign-up to public proof", async ({ browse
   await member.page.getByLabel("Title").fill(title);
   await member.page.getByRole("button", { name: "Create milestone" }).click();
   await expect(member.page.getByRole("dialog")).toBeHidden();
-  await member.page.getByRole("link", { name: title, exact: true }).click();
   await member.page.waitForURL(/\/milestones\/[0-9a-f-]{36}$/);
   const milestonePath = new URL(member.page.url()).pathname;
   const milestoneId = milestonePath.split("/").pop()!;
 
-  await member.page.getByRole("button", { name: /^Status: Proposed/ }).click();
-  await member.page.getByRole("menuitem", { name: "Submit for approval" }).click();
+  await nextStep(member.page).getByRole("button", { name: "Submit for approval" }).click();
   await expect(member.page.getByText("Submitted", { exact: true }).first()).toBeVisible();
-  await anchor(member.page, "Anchor proof on chain", "Anchor proof");
+  await anchor(member.page, "Anchor proof", "Sign and anchor", "Anchored");
   await shot(member.page, "member-anchored");
 
   await owner.page.goto(milestonePath);
-  await owner.page.getByRole("button", { name: /^Status: Submitted/ }).click();
-  await owner.page.getByRole("menuitem", { name: "Approve" }).click();
+  await nextStep(owner.page).getByRole("button", { name: "Approve", exact: true }).click();
   await owner.page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
   await expect(owner.page.getByText("Approved", { exact: true }).first()).toBeVisible();
-  await anchor(owner.page, "Approve on chain", "Approve on chain");
+  await anchor(owner.page, "Approve on chain", "Sign approval", "Approved on chain");
   await shot(owner.page, "owner-approved");
 
   const visitor = await (await browser.newContext()).newPage();
@@ -116,16 +114,13 @@ test("two people take a milestone from sign-up to public proof", async ({ browse
   );
 });
 
-/** Open the milestone's anchor dialog, read the fee quote, sign, wait for the ledger. */
-async function anchor(page: Page, menuItem: string, confirm: string) {
-  await page.getByRole("button", { name: "Actions for this milestone" }).click();
-  await page.getByRole("menuitem", { name: menuItem }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: confirm, exact: true }).click();
-  await dialog.getByRole("button", { name: "Sign and submit" }).click({ timeout: 60_000 });
-  // The toast, not the dialog: after an approval the page refreshes and the menu
-  // item that holds the dialog goes away, taking the dialog with it.
-  await expect(page.getByText(`${confirm} — written to the ledger`)).toBeVisible({ timeout: 90_000 });
+const nextStep = (page: Page) => page.getByRole("region", { name: "Next step" });
+
+/** Take the milestone's next step on chain: read the fee quote, sign, wait for the ledger. */
+async function anchor(page: Page, step: string, sign: string, result: string) {
+  await nextStep(page).getByRole("button", { name: step, exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: sign }).click({ timeout: 60_000 });
+  await expect(page.getByText(`${step}: written to the ledger`)).toBeVisible({ timeout: 90_000 });
   await page.reload();
-  await expect(page.getByRole("button", { name: "Anchored", exact: true }).first()).toBeVisible();
+  await expect(page.getByText(result, { exact: true }).first()).toBeVisible();
 }

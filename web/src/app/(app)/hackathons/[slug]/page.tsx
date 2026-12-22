@@ -11,6 +11,7 @@ import { SubmitForm, type SubmitProject } from "@/components/hackathon/submit-fo
 import { PageHeader } from "@/components/page-header";
 import { Section } from "@/components/section";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { DEFAULT_DOQTRI_ORIGIN, doqtriOrigin } from "@/lib/doqtri-origin";
 import { prefillableMindmapUrl } from "@/lib/hackathon/draft";
 import {
@@ -120,6 +121,7 @@ export default async function HackathonPage({
       const snapshotUrl = p.latestSnapshot?.mindmapUrl ?? null;
       return {
         id: p.id,
+        slug: p.slug,
         name: p.name,
         members: p.members,
         doqtriStatus: snapshotLine(p),
@@ -148,6 +150,9 @@ export default async function HackathonPage({
         : `Submissions closed ${formatManila(hackathon.closesAt)}.`;
   }
 
+  // What a team still has to gather, while it can send something and has not.
+  const toPrepare = projects.filter((p) => !p.entry && submittable.some((s) => s.id === p.id));
+
   const entries = projects.flatMap((p) => (p.entry ? [{ project: p, entry: p.entry }] : []));
   const teamSize =
     hackathon.teamMin === hackathon.teamMax
@@ -157,6 +162,7 @@ export default async function HackathonPage({
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader
+        breadcrumb={[{ label: "Hackathons", href: "/hackathons" }]}
         title={hackathon.name}
         description={hackathon.description ?? undefined}
         meta={<StatusBadge state={stateBadge(shownState, latePassUntil)} />}
@@ -212,6 +218,11 @@ export default async function HackathonPage({
         title="My entry"
         count={entries.length > 1 ? entries.length : undefined}
         empty="No submission yet."
+        emptyAction={
+          toPrepare.length > 0 ? (
+            <Checklist projects={toPrepare} teamMin={hackathon.teamMin} />
+          ) : undefined
+        }
       >
         {entries.map(({ project, entry }) => (
           <EntryCard
@@ -223,15 +234,96 @@ export default async function HackathonPage({
         ))}
       </Section>
 
-      <p className="mt-6 text-xs text-muted-foreground">
-        {submittable.length > 0
-          ? "You can submit again until the window closes. The last submission counts. "
-          : null}
-        <Link href="/user-guide#hackathon" className="underline-offset-4 hover:text-foreground hover:underline">
-          How to submit
-        </Link>
-      </p>
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button asChild size="sm" variant="outline">
+          <Link href="/user-guide#hackathon">
+            <ICON.guide data-icon="inline-start" />
+            How to submit
+          </Link>
+        </Button>
+        {submittable.length > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            You can submit again until the window closes. The last submission counts.
+          </p>
+        ) : null}
+      </div>
     </div>
+  );
+}
+
+/** Beyond this the box would be longer than the page it introduces. */
+const CHECKLIST_PROJECTS = 3;
+
+/**
+ * What the form is going to ask for, before it is opened (QDIT-103).
+ *
+ * Members and the doqtri snapshot are known, so they are ticked per project.
+ * The image and the slides link are only listed: the page cannot know whether
+ * a team has them ready.
+ */
+function Checklist({ projects, teamMin }: { projects: MyProject[]; teamMin: number }) {
+  const more = projects.length - CHECKLIST_PROJECTS;
+
+  return (
+    <div className="w-full max-w-md space-y-3 text-left">
+      <div className="space-y-1.5">
+        <p className="font-medium text-foreground">Have these ready</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>An image of your global mindmap</li>
+          <li>A link to your slides, shared so anyone with the link can view</li>
+        </ul>
+      </div>
+
+      {projects.slice(0, CHECKLIST_PROJECTS).map((project) => {
+        const enough = project.members.length >= teamMin;
+        return (
+          <div key={project.id} className="space-y-1.5">
+            <p className="font-medium wrap-break-word text-foreground">{project.name}</p>
+            <ul className="space-y-1">
+              <CheckLine done={enough}>
+                {enough ? (
+                  "Enough members for a team"
+                ) : (
+                  <>
+                    {project.members.length} of the {teamMin} members a team needs.{" "}
+                    <Link
+                      href={`/projects/${project.slug}/members`}
+                      className="focus-ring rounded-sm underline underline-offset-2 hover:text-foreground"
+                    >
+                      Add members
+                    </Link>
+                  </>
+                )}
+              </CheckLine>
+              <CheckLine done={project.latestSnapshot !== null}>
+                {project.latestSnapshot
+                  ? "doqtri snapshot received"
+                  : "No doqtri snapshot yet. In doqtri, open the global mindmap and use Send to qdit hackathon."}
+              </CheckLine>
+            </ul>
+          </div>
+        );
+      })}
+
+      {more > 0 ? (
+        <p>
+          {more} more {more === 1 ? "project" : "projects"} to choose from in the form.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function CheckLine({ done, children }: { done: boolean; children: React.ReactNode }) {
+  const Icon = done ? ICON.ready : ICON.unchecked;
+  return (
+    <li className="flex items-start gap-2">
+      <Icon
+        aria-hidden
+        className={done ? "mt-0.5 size-4 shrink-0 text-success" : "mt-0.5 size-4 shrink-0"}
+      />
+      <span className="min-w-0">{children}</span>
+    </li>
   );
 }
 

@@ -131,7 +131,7 @@ export const PROJECT_STATUS: StateMeta<ProjectStatus> = {
 
 export const DEPLOYMENT_STATUS: StateMeta<DeploymentStatus> = {
   not_started: { label: "Not Started", tone: "neutral" },
-  testnet: { label: "Deployed to Testnet", tone: "warning" },
+  testnet: { label: "Deployed to Testnet", tone: "neutral" },
   ready_for_mainnet: { label: "Ready for Mainnet", tone: "accent" },
   mainnet_live: { label: "Mainnet Live", tone: "success" },
 };

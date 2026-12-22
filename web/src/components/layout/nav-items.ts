@@ -34,11 +34,15 @@ export function projectNav(slug: string): NavItem[] {
   ];
 }
 
-/** Cross-project views. Explicitly labelled so the scope is never ambiguous. */
-export const WORKSPACE_NAV: NavItem[] = [
+/** The way out of a project: all the workspace nav shows by default inside one. */
+export const WORKSPACE_HOME_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: ICON.dashboard },
   // Exact: /projects/[slug] belongs to the project nav, not the index.
   { href: "/projects", label: "Projects", icon: ICON.project, exact: true },
+];
+
+/** Cross-project views. Explicitly labelled so the scope is never ambiguous. */
+export const ACROSS_PROJECTS_NAV: NavItem[] = [
   { href: "/tasks", label: "All tasks", icon: ICON.task },
   { href: "/milestones", label: "All milestones", icon: ICON.milestone },
   { href: "/deployments", label: "All deployments", icon: ICON.deployment },
@@ -47,6 +51,8 @@ export const WORKSPACE_NAV: NavItem[] = [
   // entry stays lit, so staff always have a way back to the index.
   { href: "/hackathons", label: "Hackathons", icon: ICON.hackathon },
 ];
+
+export const WORKSPACE_NAV: NavItem[] = [...WORKSPACE_HOME_NAV, ...ACROSS_PROJECTS_NAV];
 
 export const FOOTER_NAV: NavItem[] = [
   // Below the workspace nav with Settings, because it is about the person

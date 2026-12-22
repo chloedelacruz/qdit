@@ -178,13 +178,21 @@ export function WalletPanel({
           )}
         </div>
 
+        {ready && !address && registered ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            You sign in with
+            <HashLink value={registered} kind="account" network={network} />
+            Connect it in this browser to see its balance and send.
+          </div>
+        ) : null}
+
         {drifted ? (
           // The warning stays one line; what it means is behind the ⓘ (QDIT-34).
           <div className="flex items-center gap-1.5 text-sm text-warning">
             Not the address you sign in with.
             <InfoBubble label="a different wallet account">
               <p>
-                It can still send XLM — it is your wallet — but proofs signed from it
+                It is your wallet, so it can still send XLM, but proofs signed from it
                 will be refused. Switch your wallet back to your sign-in address to
                 sign proofs.
               </p>

@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 /**
  * Send again, or cancel.
  *
- * Two buttons in view rather than the hover menu the other rows have: an
+ * Two buttons in view rather than the menu the other rows have: an
  * invite is in this list because it is waiting on one of these two.
  */
 export function InviteRowActions({ id, email }: { id: string; email: string }) {
@@ -81,7 +81,11 @@ export function InviteRowActions({ id, email }: { id: string; email: string }) {
                 cancel();
               }}
             >
-              {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
+              {pending ? (
+                <ICON.spinner className="animate-spin" data-icon="inline-start" />
+              ) : (
+                <ICON.close data-icon="inline-start" />
+              )}
               Cancel invite
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -16,6 +16,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$root/.self-run"
 app_port=3210
+# The first three digits of the stack's ports, for when another stack is on 553xx.
+ports="${SELF_RUN_PORTS:-553}"
 
 # The CLI version CI pins; see supabase_cli in scripts/ci-local.sh.
 cli_version="$(awk '/supabase\/setup-cli/{f=1} f&&/version:/{print $2; exit}' "$root/.github/workflows/ci.yml")"
@@ -33,7 +35,7 @@ cp -R "$root/supabase" "$work/"
 # production; public signup stays off under [auth].
 sed -E \
   -e 's/^project_id = .*/project_id = "qdit-self-run"/' \
-  -e 's/(127\.0\.0\.1:|port = )543/\1553/' \
+  -e "s/(127\.0\.0\.1:|port = )543/\1$ports/" \
   -e "s/(127\.0\.0\.1|localhost):3000/\1:$app_port/g" \
   -e '/^\[auth\.email\]/,/^\[/ s/^enable_signup = false/enable_signup = true/' \
   "$root/supabase/config.toml" > "$work/supabase/config.toml"

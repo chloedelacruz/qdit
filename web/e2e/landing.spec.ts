@@ -47,7 +47,6 @@ test.describe("landing page", () => {
     await expect(page.getByRole("heading", { level: 2 })).toHaveText([
       "Track the work. Keep the proof.",
       "Everything a reviewer asks for, on the milestone itself.",
-      "A tool that asks you to trust a number should show its own.",
     ]);
 
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([

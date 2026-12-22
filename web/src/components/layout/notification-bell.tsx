@@ -33,14 +33,16 @@ import { startNavigationTo } from "@/lib/navigation-progress";
  * WHAT IT DELIBERATELY IS NOT
  * ---------------------------------------------------------------------------
  * Not live. There is no subscription and no polling: the list is rendered by
- * the server on navigation, and marking read revalidates. The complaint was
+ * the server on navigation and when the tab is picked up again (see
+ * `RefreshOnFocus`), and marking read revalidates. The complaint was
  * "I never found out", not "I found out four seconds late", and a socket per
  * signed-in tab is a real cost to carry for the difference.
  *
  * Opening the bell marks everything read, including rows further down than the
  * eye reached. That is the honest trade for not having per-row read tracking —
  * the alternative is a badge that never clears and therefore stops meaning
- * anything.
+ * anything. The rows that were unread at that moment say "New" until the next
+ * opening.
  */
 export function NotificationBell({
   notifications,
@@ -54,15 +56,22 @@ export function NotificationBell({
   const [, startTransition] = useTransition();
   // Cleared locally the moment the panel opens. The server catches up on the
   // revalidate, and a count that lingers for a round trip reads as a bug.
-  const [seen, setSeen] = useState(false);
+  // Held as the newest id seen, so a later notification counts again.
+  const [seenId, setSeenId] = useState<string | null>(null);
+  // Which rows were unread when the panel opened: opening marks them read.
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
 
-  const count = seen ? 0 : unread;
+  const newestId = notifications[0]?.id ?? null;
+  const count = newestId !== null && seenId === newestId ? 0 : unread;
 
   function onOpenChange(next: boolean) {
     setOpen(next);
 
-    if (next && unread > 0 && !seen) {
-      setSeen(true);
+    if (!next) return;
+    setFresh(new Set(count > 0 ? notifications.filter((n) => n.readAt === null).map((n) => n.id) : []));
+
+    if (count > 0) {
+      setSeenId(newestId);
       startTransition(async () => {
         await markNotificationsRead();
       });
@@ -91,7 +100,7 @@ export function NotificationBell({
                 className={cn(
                   "bg-primary text-primary-foreground absolute top-1 right-1",
                   "flex min-w-4 items-center justify-center rounded-full px-1",
-                  "text-[0.6875rem] leading-4 font-medium tabular-nums",
+                  "text-xs leading-4 font-medium tabular-nums",
                 )}
               >
                 {count > 9 ? "9+" : count}
@@ -135,6 +144,12 @@ export function NotificationBell({
                   >
                     <p className="text-sm leading-5">{notification.body}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
+                      {fresh.has(notification.id) ? (
+                        <span className="mr-1.5 inline-flex items-center gap-1 font-medium text-foreground">
+                          <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+                          New
+                        </span>
+                      ) : null}
                       {relativeTime(notification.createdAt)}
                     </p>
                   </button>

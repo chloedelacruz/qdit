@@ -50,6 +50,7 @@ test("2 of 3: approve twice, reject and resubmit, and a stale approval refused",
   await page.getByLabel("Team approvals").check();
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("dialog")).toBeHidden(SIGNED);
+  await page.waitForURL(new RegExp(`/projects/${slug}$`));
   for (const person of [submitter, second, third]) {
     await page.goto(`/projects/${slug}/members`);
     await page.getByRole("button", { name: "Add member" }).click();
@@ -80,13 +81,13 @@ test("2 of 3: approve twice, reject and resubmit, and a stale approval refused",
   await second.page.goto(a.path);
   const approvals = second.page.locator('[data-slot="chain-approvals"]');
   await expect(approvals.getByText(/^Your turn/)).toBeVisible();
-  await expect(approvals.getByRole("list", { name: "Still to sign" }).getByRole("listitem")).toHaveCount(3);
+  await expect(approvals.getByRole("list", { name: "Roster" }).getByRole("listitem").filter({ hasText: "Waiting" })).toHaveCount(3);
   await shot(second.page, "a-your-turn");
   await anchor(second.page, "Approve on chain", "Approve on chain");
   await expect(second.page.getByText("1 of 2 approvals").first()).toBeVisible();
   await expect(approvals).toContainText("1 of 2 approvals");
   await expect(approvals.getByText(/^Your turn/)).toBeHidden();
-  await expect(approvals.getByRole("list", { name: "Still to sign" }).getByRole("listitem")).toHaveCount(2);
+  await expect(approvals.getByRole("list", { name: "Roster" }).getByRole("listitem").filter({ hasText: "Waiting" })).toHaveCount(2);
   await shot(second.page, "a-one-of-two");
 
   await third.page.goto(a.path);
@@ -121,8 +122,7 @@ test("2 of 3: approve twice, reject and resubmit, and a stale approval refused",
   await second.page.getByRole("button", { name: "Actions for this milestone" }).click();
   await second.page.getByRole("menuitem", { name: "Approve on chain" }).click();
   const stale = second.page.getByRole("dialog");
-  await stale.getByRole("button", { name: "Approve on chain", exact: true }).click();
-  await expect(stale.getByRole("button", { name: "Sign and submit" })).toBeVisible({ timeout: 60_000 });
+  await expect(stale.getByRole("button", { name: "Sign approval" })).toBeEnabled({ timeout: 60_000 });
   await shot(second.page, "c-approval-prepared");
 
   await submitter.page.goto(c.path);
@@ -133,7 +133,7 @@ test("2 of 3: approve twice, reject and resubmit, and a stale approval refused",
   await expect(submitter.page.getByRole("dialog")).toBeHidden();
   await anchor(submitter.page, "Anchor proof on chain", "Anchor proof", "This replaces version 1 on chain as version 2");
 
-  await stale.getByRole("button", { name: "Sign and submit" }).click();
+  await stale.getByRole("button", { name: "Sign approval" }).click();
   await expect(stale.getByText("The transaction failed on chain.")).toBeVisible(SIGNED);
   await expect(stale.getByRole("button", { name: "Load the new version" })).toBeVisible();
   await shot(second.page, "c-stale-refused");
@@ -159,7 +159,6 @@ async function newMilestone(page: Page, slug: string, title: string) {
   await page.getByLabel("Title").fill(title);
   await page.getByRole("button", { name: "Create milestone" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByRole("link", { name: title, exact: true }).click();
   await page.waitForURL(/\/milestones\/[0-9a-f-]{36}$/);
   const pathname = new URL(page.url()).pathname;
   return { path: pathname, id: pathname.split("/").pop()! };
@@ -172,19 +171,25 @@ async function addToRoster(page: Page, button: RegExp, role: "Submitter" | "Appr
   await expect(page.getByRole("dialog")).toBeHidden(SIGNED);
 }
 
+const SIGN: Record<string, string> = {
+  "Anchor proof": "Sign and anchor",
+  "Approve on chain": "Sign approval",
+  "Reject on chain": "Sign rejection",
+};
+
 /** The milestone's anchor dialog: quote, check the notice if one is expected, sign, wait for the ledger. */
 async function anchor(page: Page, menuItem: string, confirm: string, notice?: string) {
   await page.getByRole("button", { name: "Actions for this milestone" }).click();
   await page.getByRole("menuitem", { name: menuItem }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: confirm, exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "Sign and submit" })).toBeVisible({ timeout: 60_000 });
+  const sign = dialog.getByRole("button", { name: SIGN[confirm] });
+  await expect(sign).toBeEnabled({ timeout: 60_000 });
   if (notice) {
     await expect(dialog.getByText(notice)).toBeVisible();
     await shot(page, "resubmit-notice");
   }
-  await dialog.getByRole("button", { name: "Sign and submit" }).click();
-  await expect(page.getByText(`${confirm} — written to the ledger`)).toBeVisible({ timeout: 90_000 });
+  await sign.click();
+  await expect(page.getByText(`${confirm}: written to the ledger`)).toBeVisible({ timeout: 90_000 });
   await page.reload();
 }
 

@@ -1,6 +1,7 @@
 
 import { HashLink } from "@/components/hash-link";
 import { Hint } from "@/components/hint";
+import { DueDate } from "@/components/due-date";
 import { ListRow, MemberChip, RowControl, RowMeta } from "@/components/data-list";
 import { FromDoqtriBadge, PlanDocConnectionBadge } from "@/components/doqtri-doc-card";
 import { AnchorBadge } from "@/components/milestone-anchor";
@@ -15,11 +16,14 @@ import {
   MILESTONE_STATUS,
   PROJECT_STATUS,
   TASK_PRIORITY,
+  TASK_STATUS,
   type MemberRole,
   type TaskPriority,
   type Tone,
 } from "@/lib/constants";
+import { formatDay } from "@/lib/dates";
 import { milestoneDocCard, planDocCard } from "@/lib/doqtri-doc-card";
+import { httpUrl } from "@/lib/http-url";
 import { NETWORK_LABELS, type StellarNetwork } from "@/lib/stellar";
 import type {
   DeploymentRow,
@@ -103,30 +107,38 @@ export function ProjectListRow({
     <ListRow href={`/projects/${project.slug}`} label={project.name}>
       <div className={LINE}>
         <div className={LINES}>
-          <span className="min-w-0 truncate font-medium @md:shrink-0">{project.name}</span>
+          <span className="min-w-0 truncate font-medium">{project.name}</span>
 
           <div className={META_LINE}>
             <RowMeta
               className="min-w-0 flex-1"
               items={[
-                project.description,
                 `${project.doneCount}/${project.taskCount} tasks`,
                 project.openMilestoneCount > 0
                   ? `${project.openMilestoneCount} open milestone${project.openMilestoneCount === 1 ? "" : "s"}`
                   : null,
                 NETWORK_LABELS[project.network],
+                // Last, because it is the part that can be cut off.
+                project.description,
               ]}
             />
 
             <ProgressPip value={project.progress} />
 
-            {/* Fixed-width, right-aligned: badge labels vary from "Active" to
-                "Ready for Mainnet", and without a reserved column every
-                progress bar above lands at a different x. A column of rows has
-                to scan vertically. */}
-            <span className="hidden w-60 shrink-0 items-center justify-end gap-2 @4xl:flex">
-              <StatusBadge state={PROJECT_STATUS[project.status]} dot={false} />
-              <StatusBadge state={DEPLOYMENT_STATUS[project.deployment]} dot={false} />
+            {/* Only what is out of the ordinary: an active project that has not
+                been deployed carries no badge. The width is reserved on a wide
+                row even when empty, so the progress bars line up. */}
+            <span className="flex shrink-0 items-center justify-end gap-2 empty:hidden @4xl:w-60 @4xl:empty:flex">
+              {project.status !== "active" ? (
+                <StatusBadge state={PROJECT_STATUS[project.status]} dot={false} />
+              ) : null}
+              {project.deployment !== "not_started" ? (
+                <StatusBadge
+                  state={DEPLOYMENT_STATUS[project.deployment]}
+                  dot={false}
+                  className="hidden @4xl:inline-flex"
+                />
+              ) : null}
             </span>
           </div>
         </div>
@@ -140,10 +152,13 @@ export function ProjectListRow({
 export function TaskListRow({
   task,
   showProject = false,
+  canEdit = true,
   actions,
 }: {
   task: TaskRow;
   showProject?: boolean;
+  /** False for a viewer, who gets the status as a plain badge. */
+  canEdit?: boolean;
   actions?: React.ReactNode;
 }) {
   return (
@@ -158,7 +173,11 @@ export function TaskListRow({
                 Only from `@md`: on the stacked phone row the title has a line
                 of its own to start on, and the reservation is just a gap. */}
             <RowControl className="@md:w-24">
-              <TaskStatusMenu taskId={task.id} status={task.status} />
+              {canEdit ? (
+                <TaskStatusMenu taskId={task.id} status={task.status} />
+              ) : (
+                <StatusBadge state={TASK_STATUS[task.status]} dot={false} />
+              )}
             </RowControl>
 
             {/* Reserved too, and for the same reason — `PriorityChip` renders
@@ -184,9 +203,11 @@ export function TaskListRow({
             />
 
             {task.dueDate ? (
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                {task.dueDate}
-              </span>
+              <DueDate
+                date={task.dueDate}
+                done={task.status === "done"}
+                className="shrink-0 text-xs text-muted-foreground tabular-nums"
+              />
             ) : null}
 
             {/* Lifted above the row link so its name hint can open — under the
@@ -234,7 +255,7 @@ export function MilestoneListRow({
       <div className={LINE}>
         <div className={LINES}>
           <div className={TITLE_LINE}>
-            <span className="min-w-0 truncate font-medium @md:shrink-0">{milestone.title}</span>
+            <span className="min-w-0 truncate font-medium">{milestone.title}</span>
 
             {/*
               Says where the title comes from, beside the title it is about: a
@@ -268,12 +289,19 @@ export function MilestoneListRow({
               items={[
                 showProject ? milestone.projectName : null,
                 `${milestone.doneCount}/${milestone.taskCount} tasks`,
-                milestone.dueDate ? `Due ${milestone.dueDate}` : null,
                 milestone.proofCount > 0
                   ? `${milestone.proofCount} proof${milestone.proofCount === 1 ? "" : "s"}`
                   : "No proof",
               ]}
             />
+
+            {milestone.dueDate ? (
+              <DueDate
+                date={milestone.dueDate}
+                done={milestone.status === "approved"}
+                className="shrink-0 text-xs text-muted-foreground tabular-nums"
+              />
+            ) : null}
 
             <ProgressPip value={milestone.progress} />
 
@@ -329,7 +357,7 @@ export function MilestoneListRow({
       {milestone.status === "rejected" && decision?.reason ? (
         <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">
           <span className="text-destructive">Rejected</span> by {decision.reviewerName}
-          {" — "}
+          {": "}
           {decision.reason}
         </p>
       ) : null}
@@ -377,7 +405,7 @@ export function PlanDocListRow({ doc }: { doc: PlanDocRow }) {
                 doc.milestoneCount === 1
                   ? "1 linked milestone"
                   : `${doc.milestoneCount} linked milestones`,
-                `Linked ${doc.linkedAt.slice(0, 10)}`,
+                `Linked ${formatDay(doc.linkedAt)}`,
               ]}
             />
 
@@ -424,8 +452,16 @@ export function ProofListRow({
   showProject?: boolean;
   actions?: React.ReactNode;
 }) {
+  const proofUrl = httpUrl(proof.proofUrl);
+  const link = proof.milestoneId
+    ? {
+        href: milestonePath(proof.projectSlug, proof.milestoneId),
+        label: `Open milestone: ${proof.milestoneTitle ?? "untitled"}`,
+      }
+    : {};
+
   return (
-    <ListRow>
+    <ListRow {...link}>
       <div className={LINE}>
         <div className={LINES}>
           <span className="min-w-0 truncate @md:flex-[2]">{proof.notes ?? "Proof record"}</span>
@@ -438,7 +474,7 @@ export function ProofListRow({
                 showProject ? proof.projectName : null,
                 proof.milestoneTitle,
                 proof.authorName,
-                proof.createdAt.slice(0, 10),
+                formatDay(proof.createdAt),
               ]}
             />
 
@@ -448,7 +484,7 @@ export function ProofListRow({
                 Labelled because an unlabelled strkey reads as another tx
                 hash. */}
             {proof.walletAddress ? (
-              <span className="hidden shrink-0 items-center gap-1.5 @4xl:flex">
+              <RowControl className="hidden gap-1.5 @4xl:flex">
                 <span className="text-xs text-muted-foreground">Signer</span>
                 <HashLink
                   value={proof.walletAddress}
@@ -457,11 +493,32 @@ export function ProofListRow({
                   lead={4}
                   tail={4}
                 />
-              </span>
+              </RowControl>
+            ) : null}
+
+            {proofUrl ? (
+              <RowControl>
+                <a
+                  href={proofUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="focus-ring transition-qdit inline-flex items-center gap-1 rounded-sm text-xs font-medium hover:underline pointer-coarse:min-h-11"
+                >
+                  Open proof
+                  <ICON.external aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+                  <span className="sr-only">(opens in a new tab)</span>
+                </a>
+              </RowControl>
             ) : null}
 
             {proof.txHash ? (
-              <HashLink value={proof.txHash} kind="tx" network={proof.network} />
+              <RowControl>
+                <HashLink value={proof.txHash} kind="tx" network={proof.network} />
+              </RowControl>
+            ) : proof.contractId ? (
+              <RowControl>
+                <HashLink value={proof.contractId} kind="contract" network={proof.network} />
+              </RowControl>
             ) : null}
 
             <span className="shrink-0 text-xs text-muted-foreground">
@@ -470,7 +527,7 @@ export function ProofListRow({
           </div>
         </div>
 
-        {actions}
+        {actions ? <RowControl>{actions}</RowControl> : null}
       </div>
     </ListRow>
   );
@@ -501,12 +558,18 @@ export function DeploymentListRow({
                 showProject ? deployment.projectName : null,
                 deployment.network ? NETWORK_LABELS[deployment.network] : null,
                 deployment.deployedByName,
-                deployment.deployedAt.slice(0, 10),
+                formatDay(deployment.deployedAt),
               ]}
             />
 
             {deployment.txHash && deployment.network ? (
               <HashLink value={deployment.txHash} kind="tx" network={deployment.network} />
+            ) : deployment.contractId && deployment.network ? (
+              <HashLink
+                value={deployment.contractId}
+                kind="contract"
+                network={deployment.network}
+              />
             ) : null}
 
             {deployment.isCurrent ? (
@@ -688,7 +751,7 @@ export function InviteListRow({
           <div className={META_LINE}>
             <RowMeta
               className={cn("min-w-0 @md:shrink-0", invite.status !== "waiting" && "text-warning")}
-              items={[INVITE_STATUS[invite.status](invite.expiresAt.slice(0, 10))]}
+              items={[INVITE_STATUS[invite.status](formatDay(invite.expiresAt))]}
             />
           </div>
         </div>
@@ -714,7 +777,7 @@ const ROLE_TONE: Record<MemberRole, Tone> = {
 };
 
 function joinedLabel(joinedAt: string | null): string | null {
-  return joinedAt ? `Joined ${joinedAt.slice(0, 10)}` : null;
+  return joinedAt ? `Joined ${formatDay(joinedAt)}` : null;
 }
 
 /** A hairline progress bar sized for a list row rather than a card. */

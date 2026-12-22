@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorLabel, approvalCountLabel, approvalProgress, approvedOnChain, nextAnchorActions } from "./anchor-state";
+import type { V2Approvals } from "@/lib/chain/v2";
+
+import {
+  anchorLabel,
+  anchorWord,
+  approvalCountLabel,
+  approvalProgress,
+  approvedOnChain,
+  nextAnchorActions,
+  nextStep,
+  signsOnChain,
+  v2Facts,
+  type StepFacts,
+  type V2Facts,
+} from "./anchor-state";
 
 const v1 = (action: "submit" | "approve" | "reject") => ({
   action,
@@ -126,5 +140,132 @@ describe("approvalProgress", () => {
   it("waits on nobody when the proof isn't open for decision, or the viewer has no wallet", () => {
     expect(approvalProgress({ ...base, approvers: [], open: false }).waitingOn).toEqual([]);
     expect(approvalProgress({ ...base, approvers: [], viewer: null }).yourTurn).toBe(false);
+  });
+});
+
+describe("anchorWord", () => {
+  it("is green only for an anchor that holds and is current", () => {
+    expect(anchorWord(v1("submit"), false)).toEqual({ label: "Anchored", tone: "success" });
+    expect(anchorWord(v1("approve"), false)).toEqual({ label: "Approved on chain", tone: "success" });
+    expect(anchorWord(v2("approve", 1), false).label).toBe("Anchored");
+    expect(anchorWord(v1("approve"), true)).toEqual({ label: "Changed since anchoring", tone: "warning" });
+    expect(anchorWord(v1("reject"), false)).toEqual({ label: "Rejected on chain", tone: "destructive" });
+    expect(anchorWord(v1("reject"), true).tone).toBe("destructive");
+  });
+});
+
+describe("nextStep", () => {
+  const owner: StepFacts = {
+    anchoring: true,
+    registered: true,
+    canEdit: true,
+    isOwner: true,
+    ownerName: "Ana",
+    status: "proposed",
+    anchor: null,
+    stale: false,
+    v2: null,
+  };
+  const member = { ...owner, isOwner: false };
+  const viewer = { ...member, canEdit: false };
+  const chain: V2Facts = {
+    state: "waiting",
+    yourTurn: false,
+    role: null,
+    submitters: ["Sam"],
+    waitingOn: ["Ben", "Cy"],
+    missing: 1,
+  };
+
+  it.each<[string, StepFacts, string | null, string | null, string]>([
+    // v1, in the order the loop runs.
+    ["owner, proposed", owner, "submit", null, "Submit it when"],
+    ["viewer, proposed", viewer, null, null, "Waiting for the team to submit it."],
+    ["member, submitted, nothing anchored", { ...member, status: "submitted" }, "anchor", null, "not yet on chain"],
+    ["owner, submitted", { ...owner, status: "submitted", anchor: v1("submit") }, "approve", "reject", "Approve it, or reject it"],
+    ["member, submitted and anchored", { ...member, status: "submitted", anchor: v1("submit") }, null, null, "Waiting for Ana to approve or reject it."],
+    ["member, submitted, changed since", { ...member, status: "submitted", anchor: v1("submit"), stale: true }, "anchor_new", null, "It changed since its proof was anchored."],
+    ["viewer, submitted", { ...viewer, status: "submitted" }, null, null, "Waiting for Ana"],
+    ["owner, approved in qdit only", { ...owner, status: "approved", anchor: v1("submit") }, "approve_chain", null, "Approved in qdit, not yet on chain."],
+    ["member, approved in qdit only", { ...member, status: "approved", anchor: v1("submit") }, null, null, "Waiting for Ana to approve it on chain."],
+    ["owner, approved but never anchored", { ...owner, status: "approved" }, "anchor", null, "Approved in qdit, not yet on chain."],
+    ["owner, approved, changed since", { ...owner, status: "approved", anchor: v1("submit"), stale: true }, "anchor_new", null, "It changed since its proof was anchored."],
+    ["owner, approved but rejected on chain", { ...owner, status: "approved", anchor: v1("reject") }, "anchor_new", null, "Approved in qdit, but rejected on chain."],
+    ["owner, done", { ...owner, status: "approved", anchor: v1("approve") }, null, null, "Approved in qdit and on chain. Nothing left to do."],
+    ["owner, done, changed since", { ...owner, status: "approved", anchor: v1("approve"), stale: true }, null, null, "an approval on chain is final"],
+    ["member, rejected", { ...member, status: "rejected", anchor: v1("submit") }, "resubmit", null, "Rejected in qdit, not yet on chain."],
+    ["owner, rejected in qdit only", { ...owner, status: "rejected", anchor: v1("submit") }, "resubmit", "reject_chain", "Read the reason in History"],
+    ["viewer, rejected", { ...viewer, status: "rejected" }, null, null, "Waiting for the team"],
+    // The chain is ahead of qdit.
+    ["owner, approved on chain first", { ...owner, status: "submitted", anchor: v1("approve") }, "approve", "reject", "already approved on chain"],
+    ["owner, anchored before submitting", { ...owner, anchor: v1("submit") }, "submit", null, "Anchored on chain, not yet submitted in qdit."],
+    // Not registered, or no contract at all.
+    ["owner, approved, unregistered", { ...owner, registered: false, status: "approved" }, "register", null, "Register the project"],
+    ["member, approved, unregistered", { ...member, registered: false, status: "approved" }, null, null, "Waiting for Ana to register"],
+    ["member, submitted, unregistered", { ...member, registered: false, status: "submitted" }, null, null, "Waiting for Ana to approve"],
+    ["owner, approved, no contract", { ...owner, anchoring: false, registered: false, status: "approved" }, null, null, "Approved. Nothing left to do."],
+    // v2.
+    ["Approver, their turn", { ...member, status: "submitted", v2: { ...chain, yourTurn: true, role: "Approver" } }, "approve_chain", "reject_chain", "It needs your approval on chain."],
+    ["Approver on chain, Viewer in qdit", { ...viewer, status: "submitted", v2: { ...chain, yourTurn: true, role: "Approver" } }, null, null, "Ask Ana to make you a Member"],
+    ["Approver, but it changed since", { ...member, status: "approved", stale: true, v2: { ...chain, yourTurn: true, role: "Approver" } }, null, null, "Waiting for Sam to anchor the new version."],
+    ["Submitter, nothing anchored", { ...member, status: "submitted", v2: { ...chain, state: "none", role: "Submitter" } }, "anchor", null, "Anchor its proof."],
+    ["member who is no Submitter", { ...member, status: "approved", v2: { ...chain, state: "none" } }, null, null, "Waiting for Sam to anchor its proof."],
+    ["a roster without a Submitter", { ...owner, status: "approved", v2: { ...chain, state: "none", submitters: [] } }, null, null, "Ana can add one."],
+    ["waiting for the other Approvers", { ...member, status: "approved", v2: chain }, null, null, "Waiting for 1 more approval on chain, from Ben or Cy."],
+    ["owner decides in qdit before signing", { ...owner, status: "submitted", v2: { ...chain, yourTurn: true } }, "approve", "reject", "Submitted in qdit and on chain."],
+    ["an unreadable contract", { ...owner, status: "approved", v2: { ...chain, state: "unchecked" } }, null, null, "could not be read"],
+    ["a proof this page doesn't show", { ...owner, status: "approved", v2: { ...chain, state: "mismatch" } }, null, null, "different proof"],
+    ["approved by enough", { ...member, status: "approved", v2: { ...chain, state: "approved" } }, null, null, "Nothing left to do."],
+  ])("%s", (_, facts, primary, secondary, sentence) => {
+    const next = nextStep(facts);
+    expect([next.primary, next.secondary]).toEqual([primary, secondary]);
+    expect(next.sentence).toContain(sentence);
+  });
+
+  it("asks for no second signature while a transaction is on its way, but still moves in qdit", () => {
+    const anchoring: StepFacts = { ...member, status: "submitted" };
+    expect(nextStep(anchoring, { pending: true })).toMatchObject({ primary: null, secondary: null });
+    expect(nextStep({ ...anchoring, isOwner: true }, { pending: true }).primary).toBe("approve");
+    expect(nextStep({ ...owner, status: "rejected", anchor: v1("submit") }, { pending: true })).toMatchObject({
+      primary: "resubmit",
+      secondary: null,
+    });
+  });
+
+  it("an unfunded wallet is funded before it signs, and doesn't hold up a move in qdit", () => {
+    expect(nextStep({ ...member, status: "submitted" }, { unfunded: true })).toMatchObject({ primary: "fund", secondary: null });
+    expect(nextStep(owner, { unfunded: true }).primary).toBe("submit");
+    expect(signsOnChain(nextStep({ ...member, status: "submitted" }))).toBe(true);
+    expect(signsOnChain(nextStep(owner))).toBe(false);
+  });
+});
+
+describe("v2Facts", () => {
+  const approvals = (milestone: object): V2Approvals =>
+    ({
+      ok: true,
+      members: [
+        { address: "GAPPROVER", role: "Approver" },
+        { address: "GOTHERAPPROVER", role: "Approver" },
+        { address: "GSUBMITTER", role: "Submitter" },
+      ],
+      milestone: { ok: false, status: "Submitted", proofHash: "h", approvers: [], threshold: 2, ...milestone },
+    }) as unknown as V2Approvals;
+  const names = new Map([["GAPPROVER", "Ben"]]);
+
+  it("names who is waited on, the viewer's role, and how many approvals are missing", () => {
+    expect(v2Facts(approvals({ approvers: ["GOTHERAPPROVER"] }), "h", names, "GAPPROVER")).toEqual({
+      state: "waiting",
+      yourTurn: true,
+      role: "Approver",
+      submitters: ["GSUB…TTER"],
+      waitingOn: ["Ben"],
+      missing: 1,
+    });
+  });
+
+  it("is nobody's turn on a proof the page doesn't show, or an unread contract", () => {
+    expect(v2Facts(approvals({}), "other", names, "GAPPROVER")).toMatchObject({ state: "mismatch", yourTurn: false });
+    expect(v2Facts({ ok: false }, "h", names, "GAPPROVER")).toMatchObject({ state: "unchecked", yourTurn: false });
   });
 });

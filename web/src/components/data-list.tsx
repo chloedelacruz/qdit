@@ -32,8 +32,10 @@ type ListRowProps = {
 
 export function ListRow({ href, label, active, className, children }: ListRowProps) {
   const classes = cn(
+    // The hover tint belongs to rows that lead somewhere.
+    (href || active) && "row",
     // ~34px at a single line of 13px text — spec §Density puts rows at 32–36px.
-    "row relative block border-b border-border/70 px-3 py-2 last:border-b-0",
+    "relative block border-b border-border/70 px-3 py-2 last:border-b-0",
     /*
       Taller under a finger.
 

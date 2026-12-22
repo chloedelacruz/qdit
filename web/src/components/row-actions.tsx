@@ -20,12 +20,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { isRedirectError } from "next/dist/client/components/redirect-error";
 import Link from "next/link";
 
 import { Hint } from "@/components/hint";
 import type { ActionState } from "@/lib/actions";
 import { cn } from "@/lib/utils";
-import { ICON } from "@/lib/icons";
+import { ICON, type IconComponent } from "@/lib/icons";
 
 /**
  * The edit/delete affordance on a list row or a board card.
@@ -36,10 +37,8 @@ import { ICON } from "@/lib/icons";
  * down with it, so the dialog either never opens or opens and immediately
  * closes. Lifting the open state out is the documented way around that.
  *
- * Visible on hover and focus only under a mouse. Every row would otherwise
- * carry a permanent button whose job is to be ignored, on a surface built for
- * scanning. Under a finger there is no hover, so the trigger is always shown
- * and grows to a 44px target (QDIT-34).
+ * Always visible, in the muted colour, so a row's actions can be found without
+ * hovering over it first. It grows to a 44px target under a finger.
  */
 export function RowActions({
   label,
@@ -49,21 +48,16 @@ export function RowActions({
   extraItems,
   deleteTitle,
   deleteDescription,
+  deletedMessage = `${label.charAt(0).toUpperCase()}${label.slice(1)} deleted`,
   onDelete,
   editBlocked,
   deleteBlocked,
-  persistent = false,
   className,
 }: {
   /** Names the entity in the menu's accessible label, e.g. "task". */
   label: string;
   canEdit?: boolean;
   canDelete?: boolean;
-  /**
-   * Always visible. For places with no row to hover — a page header, where the
-   * hover-to-reveal trick would leave the control undiscoverable.
-   */
-  persistent?: boolean;
   renderEdit?: (props: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -79,6 +73,7 @@ export function RowActions({
   extraItems?: {
     key: string;
     label: string;
+    icon?: IconComponent;
     /**
      * Shown, but not usable yet — with the reason, and where to fix it. The
      * item never opens its dialog; that dialog would only have said no.
@@ -91,6 +86,9 @@ export function RowActions({
   }[];
   deleteTitle: string;
   deleteDescription: string;
+  /** The toast once it is gone. "Task deleted" and the like by default. */
+  deletedMessage?: string;
+  /** May redirect, for a delete from the deleted thing's own page. */
   onDelete?: () => Promise<ActionState>;
   /** Edit is shown but not usable on this row, with the reason why. */
   editBlocked?: string;
@@ -114,7 +112,14 @@ export function RowActions({
     if (!onDelete) return;
 
     startTransition(async () => {
-      const result = await onDelete();
+      let result: ActionState;
+      try {
+        result = await onDelete();
+      } catch (error) {
+        // A redirect arrives as a throw, and only follows a delete that worked.
+        if (isRedirectError(error)) toast.success(deletedMessage);
+        throw error;
+      }
 
       if (result.error) {
         toast.error(result.error);
@@ -122,7 +127,7 @@ export function RowActions({
       }
 
       setConfirmOpen(false);
-      toast.success(`${deleteTitle.replace(/\?$/, "")} — done`);
+      toast.success(deletedMessage);
     });
   }
 
@@ -142,8 +147,6 @@ export function RowActions({
           className={cn(
             "focus-ring transition-qdit grid size-6 place-items-center rounded-md text-muted-foreground",
             "hover:bg-muted hover:text-foreground pointer-coarse:size-11",
-            !persistent &&
-              "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100",
           )}
         >
           <ICON.more className="size-4" />
@@ -162,11 +165,17 @@ export function RowActions({
             item.disabled ? (
               // Not Radix's `disabled`: that also drops pointer events, and the
               // reason would then have nothing to hang its tooltip on.
-              <BlockedItem key={item.key} reason={item.disabled.reason} fix={item.disabled.fix}>
+              <BlockedItem
+                key={item.key}
+                icon={item.icon}
+                reason={item.disabled.reason}
+                fix={item.disabled.fix}
+              >
                 {item.label}
               </BlockedItem>
             ) : (
               <DropdownMenuItem key={item.key} onSelect={() => setOpenExtra(item.key)}>
+                {item.icon ? <item.icon /> : null}
                 {item.label}
               </DropdownMenuItem>
             ),
@@ -176,9 +185,14 @@ export function RowActions({
 
           {showEdit ? (
             editBlocked ? (
-              <BlockedItem reason={editBlocked}>Edit</BlockedItem>
+              <BlockedItem icon={ICON.edit} reason={editBlocked}>
+                Edit
+              </BlockedItem>
             ) : (
-              <DropdownMenuItem onSelect={() => setEditOpen(true)}>Edit</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setEditOpen(true)}>
+                <ICON.edit />
+                Edit
+              </DropdownMenuItem>
             )
           ) : null}
 
@@ -186,9 +200,12 @@ export function RowActions({
 
           {showDelete ? (
             deleteBlocked ? (
-              <BlockedItem reason={deleteBlocked}>Delete</BlockedItem>
+              <BlockedItem icon={ICON.delete} reason={deleteBlocked}>
+                Delete
+              </BlockedItem>
             ) : (
               <DropdownMenuItem variant="destructive" onSelect={() => setConfirmOpen(true)}>
+                <ICON.delete />
                 Delete
               </DropdownMenuItem>
             )
@@ -226,7 +243,11 @@ export function RowActions({
                 confirmDelete();
               }}
             >
-              {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
+              {pending ? (
+                <ICON.spinner className="animate-spin" data-icon="inline-start" />
+              ) : (
+                <ICON.delete data-icon="inline-start" />
+              )}
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -246,10 +267,12 @@ export function RowActions({
  * be neither, and pressing it counted as a click outside the menu.
  */
 function BlockedItem({
+  icon: Icon,
   reason,
   fix,
   children,
 }: {
+  icon?: IconComponent;
   reason: string;
   fix?: { href: string; label: string };
   children: React.ReactNode;
@@ -263,6 +286,7 @@ function BlockedItem({
           className="cursor-not-allowed text-muted-foreground opacity-60 focus:text-muted-foreground"
           onSelect={(event) => event.preventDefault()}
         >
+          {Icon ? <Icon /> : null}
           {children}
           <span className="sr-only"> — {reason}</span>
         </DropdownMenuItem>

@@ -464,7 +464,7 @@ export async function submitSigned(
 
   const deadline = Date.now() + SUBMIT_BUDGET_MS;
   let attempts = 0;
-  // True once any attempt has reached the network. The difference between
+  // True once any attempt may have reached the network. The difference between
   // "pending, keep the hash" and "nothing was sent, nothing was charged".
   let submitted = false;
 
@@ -476,7 +476,9 @@ export async function submitSigned(
       sent = await server.sendTransaction(transaction);
     } catch {
       // The RPC threw rather than answering — a network fault, a 5xx, a rate
-      // limit. Transient: wait and resend the same envelope.
+      // limit. Transient: wait and resend the same envelope. It may have been
+      // accepted before the answer was lost, so it counts as submitted.
+      submitted = true;
       if (attempts >= SUBMIT_ATTEMPTS || !(await backoff(attempts, deadline))) break;
       continue;
     }
@@ -505,11 +507,21 @@ export async function submitSigned(
 
     // ERROR: the envelope was refused outright — malformed, a bad sequence, a
     // fee it will not even queue. Resending the same bytes cannot change that.
+    // After an earlier send it can also mean that one landed and used up the
+    // sequence number, so only the ledger can say.
+    if (submitted) {
+      const landed = await reconcileHash(txHash, config);
+      if (landed.status === "confirmed") {
+        return { status: "confirmed", txHash, ledger: landed.ledger, signer: source, attempts };
+      }
+      if (landed.status === "failed") throw new Error("The transaction failed on chain.");
+      break;
+    }
     throw new Error(`The network rejected the transaction (${sent.status}).`);
   }
 
   if (submitted) {
-    // Submitted at least once, never confirmed within the budget, never seen to
+    // Possibly submitted, never confirmed within the budget, never seen to
     // fail. It may yet land; hand the hash back so it can be watched and
     // reconciled instead of orphaned.
     return { status: "pending", txHash, ledger: null, signer: source, attempts };

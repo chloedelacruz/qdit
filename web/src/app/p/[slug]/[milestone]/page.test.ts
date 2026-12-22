@@ -32,6 +32,8 @@ import type { PublicProof } from "@/lib/queries";
  * qdit's own glyph instead of lucide's, and the hash buttons grow to a 44px
  * target under a coarse pointer (`pointer-coarse:size-11`). QDIT-35 again for
  * markup only: buttons gained a press state (`active:…:brightness-95`).
+ * QDIT-103 too: small buttons gained a 44px hit area under a coarse pointer
+ * and library icons a 1.5 stroke.
  */
 
 const stub = vi.hoisted(() => ({
@@ -364,9 +366,12 @@ describe("public milestone page, project on milestone_proof_v2 (QDIT-81)", () =>
     expect(html).toContain('data-state="approved"');
     expect(html).toContain("text-success");
     expect(html).toContain("Approved on chain by 2 approvers");
-    expect(html).toMatch(/Approvals needed: (<!-- -->)?2.* of (<!-- -->)?3 approvers/);
+    expect(html).toContain("2 of 2 approvals");
     for (const { address } of members) expect(html).toContain(`title="${address}"`);
-    expect(html.match(/Approved version/g)).toHaveLength(2);
+    // One row per person, and only the two who signed are marked.
+    expect(html.match(/<li/g)).toHaveLength(members.length);
+    expect(html.match(/Approved<\/span>/g)).toHaveLength(2);
+    expect(html).not.toContain("Waiting");
   });
 
   it("an approver who left the roster is still listed", async () => {
@@ -389,8 +394,16 @@ describe("public milestone page, project on milestone_proof_v2 (QDIT-81)", () =>
     expect(html).not.toContain("Approved on chain");
   });
 
+  it("below the threshold: marks who is still waited on, in the same list", async () => {
+    const html = await block(approvals({ approvers: [A1] }));
+    expect(html).toContain("Waiting for 1 more approval");
+    expect(html.match(/Waiting<\/span>/g)).toHaveLength(2);
+    // A visitor is never told it is their turn.
+    expect(html).not.toContain("Your turn");
+  });
+
   it("shows the roster before any proof, and no roster when the read failed", async () => {
     expect(await block(approvals({ status: null, version: null, proofHash: null }))).toContain(`title="${A2}"`);
-    expect(await block({ ok: false })).not.toContain("Approvals needed");
+    expect(await block({ ok: false })).not.toContain("approvals needed");
   });
 });

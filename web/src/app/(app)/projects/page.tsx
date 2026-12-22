@@ -32,7 +32,14 @@ export default async function ProjectsPage({
       <PageHeader
         title="Projects"
         info="Every build, with its milestones, deployment state and on-chain proof."
-        actions={<CreateProjectDialog anchoring={ANCHORING} teamApprovals={TEAM_APPROVALS} />}
+        actions={
+          <CreateProjectDialog
+            anchoring={ANCHORING}
+            teamApprovals={TEAM_APPROVALS}
+            // The empty list below has the filled one.
+            variant={page.total === 0 ? "outline" : undefined}
+          />
+        }
       />
 
       <FilterBar

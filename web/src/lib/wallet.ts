@@ -171,15 +171,11 @@ export async function signTransaction(xdr: string): Promise<string> {
 /**
  * Subscribe to connect/disconnect. Returns an unsubscribe function.
  *
- * The event carries the wallet's network passphrase alongside the address, so
- * switching network in the extension is a state change this hears about rather
- * than something the app has to poll for.
+ * Address only. The event also carries a network, but it is the one this app
+ * gave the kit in `init`, not the wallet's. Ask `walletNetwork()` for that.
  */
 export async function onWalletState(
-  callback: (
-    address: string | undefined,
-    network: StellarNetwork | null | undefined,
-  ) => void,
+  callback: (address: string | undefined) => void,
 ): Promise<() => void> {
   const [wallets, types] = await Promise.all([
     kit(),
@@ -188,12 +184,7 @@ export async function onWalletState(
   if (!wallets) return () => {};
 
   return wallets.on(types.KitEventType.STATE_UPDATED, (event) => {
-    callback(
-      event.payload.address,
-      event.payload.networkPassphrase
-        ? networkFromPassphrase(event.payload.networkPassphrase)
-        : undefined,
-    );
+    callback(event.payload.address);
   });
 }
 

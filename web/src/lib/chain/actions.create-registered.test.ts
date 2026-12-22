@@ -263,8 +263,11 @@ describe("createRegisteredProject", () => {
     expect(result).toEqual({
       ok: true,
       id: PROJECT,
+      txHash: result.txHash,
       error: "Registered on chain, but qdit could not record it: check constraint",
     });
+    // The project page looks the registration up by it.
+    expect(result.txHash).toBeTruthy();
   });
 
   it("refuses when anchoring is not configured", async () => {

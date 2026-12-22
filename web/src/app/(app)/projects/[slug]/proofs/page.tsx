@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-
 import { CreateProofDialog } from "@/components/entity-dialogs";
 import { DataList } from "@/components/data-list";
 import { ProofRowActions } from "@/components/entity-row-actions";
@@ -70,7 +69,12 @@ export default async function ProjectProofsPage({
               </a>
             </Button>
             <CreateGate allowed={canContribute(role)} label="Record proof">
-              <CreateProofDialog projectId={project.id} milestones={milestones} />
+              <CreateProofDialog
+                projectId={project.id}
+                milestones={milestones}
+                // The empty list below has the filled one.
+                variant={page.total === 0 ? "outline" : undefined}
+              />
             </CreateGate>
           </>
         }

@@ -1,12 +1,14 @@
 import "server-only";
 
 import {
+  AccountRequiresMemoError,
   Asset,
   BASE_FEE,
   Horizon,
   Memo,
   NotFoundError,
   Operation,
+  type Transaction,
   TransactionBuilder,
   TransactionFailedError,
 } from "@stellar/stellar-sdk";
@@ -63,6 +65,8 @@ export type BuiltPayment = {
   /** Echoed back so the confirmation shows what was built, not what was typed. */
   destination: string;
   amount: string;
+  /** In XLM, as the envelope states it: the most the network can charge. */
+  fee: string;
   network: StellarNetwork;
 };
 
@@ -149,11 +153,14 @@ export async function buildPayment(request: PaymentRequest): Promise<BuiltPaymen
 
   if (memo) builder.addMemo(Memo.text(memo));
 
+  const transaction = builder.build();
+
   return {
-    xdr: builder.build().toXDR(),
+    xdr: transaction.toXDR(),
     kind,
     destination,
     amount,
+    fee: fromStroops(BigInt(transaction.fee)),
     network,
   };
 }
@@ -165,6 +172,30 @@ export type PaymentResult = {
   /** Source account of the submitted transaction — the address that signed. */
   signer: string;
 };
+
+/** Submitted, or possibly submitted, and the network has not said which. */
+export type PendingResult = { pending: true; txHash: string };
+
+/** What the ledger says about one signed payment. */
+export type PaymentCheck =
+  | { state: "found"; result: PaymentResult }
+  /** Not on the ledger, and its time bounds mean it never can be. */
+  | { state: "expired" }
+  | { state: "pending"; txHash: string };
+
+/** The envelope, if it is one this file could have submitted. */
+function readEnvelope(envelopeXdr: string, network: StellarNetwork): Transaction {
+  const tx = TransactionBuilder.fromXDR(envelopeXdr, NETWORK_PASSPHRASE[network]);
+
+  if ("innerTransaction" in tx) {
+    throw new Error("Fee-bump transactions are not accepted here.");
+  }
+  // Without an expiry an unclear result could never be settled.
+  if (!Number(tx.timeBounds?.maxTime)) {
+    throw new Error("The signed transaction has no expiry.");
+  }
+  return tx;
+}
 
 /**
  * Reject a signed transaction that is not the one we prepared.
@@ -178,12 +209,9 @@ function assertPayment(
   envelopeXdr: string,
   expected: { source: string; destination: string; amount: string },
   network: StellarNetwork,
-): void {
-  const tx = TransactionBuilder.fromXDR(envelopeXdr, NETWORK_PASSPHRASE[network]);
+): Transaction {
+  const tx = readEnvelope(envelopeXdr, network);
 
-  if ("innerTransaction" in tx) {
-    throw new Error("Fee-bump transactions are not accepted here.");
-  }
   if (tx.operations.length !== 1) {
     throw new Error("Expected exactly one operation in the signed transaction.");
   }
@@ -204,7 +232,7 @@ function assertPayment(
     if (toStroops(operation.amount) !== wanted) {
       throw new Error("The signed transaction is for a different amount.");
     }
-    return;
+    return tx;
   }
 
   if (operation.type === "createAccount") {
@@ -214,7 +242,7 @@ function assertPayment(
     if (toStroops(operation.startingBalance) !== wanted) {
       throw new Error("The signed transaction is for a different amount.");
     }
-    return;
+    return tx;
   }
 
   throw new Error(`Expected a payment, got ${operation.type}.`);
@@ -247,14 +275,71 @@ function explain(codes: { transaction: string; operations: string[] }): string {
   return `The network rejected the transaction (${detail}).`;
 }
 
+/**
+ * How far past the expiry the newest ledger must be before "not found" counts
+ * as "never happened". Horizon is several servers behind one address, and the
+ * one that answers for the ledger may be ahead of the one that looks up the hash.
+ */
+const EXPIRY_MARGIN_SECONDS = 30;
+
+/**
+ * Looks a signed payment up by its hash. Never throws for the network: not
+ * being able to look is `pending`, the same as not knowing yet.
+ */
+async function lookUp(transaction: Transaction, network: StellarNetwork): Promise<PaymentCheck> {
+  const server = horizon(network);
+  const txHash = transaction.hash().toString("hex");
+  const expiresAt = Number(transaction.timeBounds?.maxTime);
+
+  try {
+    // The ledger is read before the hash, never after: a payment that lands
+    // between the two reads is then found, not declared expired.
+    const { records } = await server.ledgers().order("desc").limit(1).call();
+    const closedAt = Date.parse(records[0]?.closed_at ?? "") / 1000;
+
+    try {
+      const found = await server.transactions().transaction(txHash).call();
+      return {
+        state: "found",
+        result: {
+          txHash,
+          ledger: found.ledger_attr,
+          successful: found.successful,
+          signer: transaction.source,
+        },
+      };
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+    }
+
+    if (closedAt > expiresAt + EXPIRY_MARGIN_SECONDS) return { state: "expired" };
+  } catch {
+    // Falls through: still unknown.
+  }
+
+  return { state: "pending", txHash };
+}
+
+/** The same lookup, for a payment whose submission had no clear answer. */
+export async function checkPayment(
+  signedXdr: string,
+  network: StellarNetwork,
+): Promise<PaymentCheck> {
+  return lookUp(readEnvelope(signedXdr, network), network);
+}
+
+/**
+ * Throws only when the payment definitely did not happen. A timeout or a
+ * dropped connection says nothing about that, because the envelope may already
+ * have been sent, so those are looked up and come back as `pending`.
+ */
 export async function submitPayment(
   signedXdr: string,
   expected: { source: string; destination: string; amount: string },
   network: StellarNetwork,
-): Promise<PaymentResult> {
-  assertPayment(signedXdr, expected, network);
-
-  const transaction = TransactionBuilder.fromXDR(signedXdr, NETWORK_PASSPHRASE[network]);
+): Promise<PaymentResult | PendingResult> {
+  const transaction = assertPayment(signedXdr, expected, network);
+  const txHash = transaction.hash().toString("hex");
 
   try {
     const result = await horizon(network).submitTransaction(transaction);
@@ -268,6 +353,12 @@ export async function submitPayment(
     if (error instanceof TransactionFailedError) {
       throw new Error(explain(error.getResultCodes()));
     }
-    throw error;
+    // Raised by the SDK before it sends anything.
+    if (error instanceof AccountRequiresMemoError) {
+      throw new Error("That account needs a memo. Add the one its owner gave you.");
+    }
+
+    const check = await lookUp(transaction, network);
+    return check.state === "found" ? check.result : { pending: true, txHash };
   }
 }
