@@ -36,9 +36,10 @@ export default async function WalletPage() {
 
         <CardContent>
           {/*
-            The registered address is passed in only so the panel can say when
-            the extension is on a different account. It is never written from
-            here — binding happens once, at registration.
+            The registered address is passed in so the panel can name it while no
+            wallet is connected, and say when the extension is on a different
+            account. It is never written from here: binding happens once, at
+            registration.
           */}
           <WalletPanel registered={me?.walletAddress ?? null} network={NETWORK} />
         </CardContent>

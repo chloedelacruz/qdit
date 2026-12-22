@@ -19,7 +19,8 @@ import {
 } from "@/lib/milestone-hash";
 import { ACTION_READ_TIMEOUT_MS, getV2Members, readV2Milestone, type V2Role, type V2Target } from "@/lib/chain/v2";
 import { DOQTRI_NEEDS_V1, MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/lib/constants";
-import { isWalletAddress } from "@/lib/stellar";
+import { ALREADY_ON_CHAIN } from "@/lib/chain/pending-registration";
+import { isTxHash, isWalletAddress } from "@/lib/stellar";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { createProjectWithId, type ActionState } from "@/lib/actions";
 import { canContribute, getProjectRole } from "@/lib/queries";
@@ -135,6 +136,23 @@ function registrationCall(
     : { method: "create_project_ref", args: { project_id: projectId, owner: signer } };
 }
 
+const DIFFERENT_REGISTRATION = "That signature is for a different registration.";
+
+/**
+ * The account that registers `projectId` in this envelope, or null when it
+ * registers something else. The envelope came from a browser, or was found by a
+ * hash that did, so nothing is recorded until it passes: the registration method
+ * on our contract (`signedInvocation` throws otherwise), this project, owned by
+ * the account that signed, and on v2 the starting threshold.
+ */
+function registrationSigner(envelopeXdr: string, config: ChainConfig, projectId: string): string | null {
+  const version = config.version ?? 1;
+  const { source, args } = signedInvocation(envelopeXdr, config, registrationCall(version, projectId, "").method);
+  const matches =
+    args[0] === projectId && args[1] === source && (version === 1 || args[2] === FIRST_THRESHOLD);
+  return matches ? source : null;
+}
+
 /** What a confirmed registration leaves on the project's row. */
 function registrationRow(config: ChainConfig, signer: string, txHash: string) {
   return {
@@ -181,8 +199,7 @@ export async function prepareProjectRegistration(
   if (project.owner_id !== user.id) {
     return {
       ok: false,
-      error:
-        "Only the project owner can register it on chain — the registering address is the only one that can approve milestones afterwards.",
+      error: "Only the project owner can register it on chain.",
     };
   }
   if (project.chain_contract_id) {
@@ -225,23 +242,20 @@ export async function submitProjectRegistration(
   const user = await getUser();
   if (!user) return { error: "Your session expired. Sign in again." };
 
+  // Set once it is on the ledger: an error with a hash is one to look up, not sign again.
+  let txHash: string | undefined;
   try {
-    if (version === 2) {
-      const { source, args } = signedInvocation(signedXdr, config, "create_project");
-      if (args[0] !== projectId || args[1] !== source || args[2] !== FIRST_THRESHOLD) {
-        return { error: "That signature is for a different registration." };
-      }
-    }
+    if (!registrationSigner(signedXdr, config, projectId)) return { error: DIFFERENT_REGISTRATION };
     const result = await submitSigned(signedXdr, config, registrationCall(version, projectId, "").method);
 
     if (result.status === "pending") {
       // Submitted but not yet confirmed. Registration is all-or-nothing on the
       // project row (the chain_registration_complete constraint), so nothing is
-      // written until the ledger confirms — but the hash is handed back so it is
-      // not lost, and re-running registration once it lands comes back
-      // "already registered" from the contract rather than double-registering.
+      // written until the ledger confirms. The browser keeps the hash and
+      // finishes with `reconcileProjectRegistration`.
       return { pending: true, txHash: result.txHash };
     }
+    txHash = result.txHash;
 
     const supabase = await createClient();
     const { error } = await supabase
@@ -249,13 +263,71 @@ export async function submitProjectRegistration(
       .update(registrationRow(config, result.signer, result.txHash))
       .eq("id", projectId);
 
-    if (error) return { error: error.message };
+    if (error) return { error: error.message, txHash };
 
     revalidateAll();
     return { ok: true };
   } catch (error) {
-    return { error: describe(error, config) };
+    return { error: describe(error, config), txHash };
   }
+}
+
+/**
+ * Finish a registration that came back `pending`, from the hash the browser kept.
+ *
+ * The caller chooses the hash, so the transaction behind it is checked as the
+ * live path checks a signature, and nothing is resubmitted. `dead` means this
+ * hash can never register the project, so the browser may forget it.
+ */
+export async function reconcileProjectRegistration(
+  projectId: string,
+  txHash: string,
+  version: ChainVersion = 1,
+): Promise<ActionState & { dead?: true }> {
+  const config = chainConfig(version);
+  if (!config) return { error: notConfigured() };
+  if (!isTxHash(txHash)) return { error: "That is not a transaction hash.", dead: true };
+
+  const user = await getUser();
+  if (!user) return { error: "Your session expired. Sign in again." };
+
+  const supabase = await createClient();
+  const { data: project } = await supabase
+    .from("projects")
+    .select("owner_id, chain_contract_id")
+    .eq("id", projectId)
+    .maybeSingle();
+
+  if (!project) return { error: "That project no longer exists." };
+  if (project.owner_id !== user.id) return { error: "Only the project owner can register it on chain." };
+  if (project.chain_contract_id) {
+    // Recorded already, by another tab or the live path. Refresh the page that asked.
+    revalidateAll();
+    return { ok: true };
+  }
+
+  const outcome = await reconcileHash(txHash, config);
+  if (outcome.status === "pending") return { pending: true, txHash };
+  if (outcome.status === "failed") {
+    return { error: "That registration failed on chain, so nothing was recorded. You can register again.", dead: true };
+  }
+
+  let signer: string | null;
+  try {
+    signer = registrationSigner(outcome.envelopeXdr, config, projectId);
+  } catch (error) {
+    return { error: describe(error, config), dead: true };
+  }
+  if (!signer) return { error: DIFFERENT_REGISTRATION, dead: true };
+
+  const { error } = await supabase
+    .from("projects")
+    .update(registrationRow(config, signer, txHash))
+    .eq("id", projectId);
+  if (error) return { error: error.message };
+
+  revalidateAll();
+  return { ok: true };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -340,17 +412,12 @@ export async function createRegisteredProject(
     return { error: "The registration was incomplete. Nothing was created." };
   }
 
-  // Step 1. The signed envelope came from the browser, so it is untrusted: it
-  // must call the registration method on our contract (signedInvocation), for the
-  // id being created, owned by the account that signed it. That signer is
-  // what gets recorded as the owner.
+  // Step 1. That signer is what gets recorded as the owner.
   const { method } = registrationCall(version, projectId, "");
   let signer: string;
   try {
-    const { source, args } = signedInvocation(signedXdr, config, method);
-    if (args[0] !== projectId || args[1] !== source || (version === 2 && args[2] !== FIRST_THRESHOLD)) {
-      return { error: "That signature is for a different registration. Nothing was created." };
-    }
+    const source = registrationSigner(signedXdr, config, projectId);
+    if (!source) return { error: `${DIFFERENT_REGISTRATION} Nothing was created.` };
     signer = source;
   } catch (error) {
     return { error: describe(error, config) };
@@ -399,6 +466,7 @@ export async function createRegisteredProject(
     return {
       ok: true,
       id: projectId,
+      txHash: result.txHash,
       error: `Registered on chain, but qdit could not record it: ${error.message}`,
     };
   }
@@ -748,12 +816,10 @@ export async function submitMilestoneAnchor(
   const { config } = target;
 
   try {
-    // A v2 row is recorded under the hash its signature names, so the two must
-    // agree before anything is sent.
-    if (config.version === 2) {
-      const problem = v2SignatureProblem(signedXdr, config, action, milestone.project_id, milestoneId, proofHash);
-      if (problem) return { error: problem };
-    }
+    // The row is recorded under what the signature names, so the two must agree
+    // before anything is sent.
+    const problem = signatureProblem(signedXdr, config, action, milestone.project_id, milestoneId, proofHash);
+    if (problem) return { error: problem };
 
     const result = await submitSigned(signedXdr, config, METHOD[action]);
 
@@ -794,6 +860,10 @@ export async function submitMilestoneAnchor(
  * Idempotent by the `tx_hash` unique constraint: reconciling twice, or
  * reconciling one the live poll also caught, records the row once and reports
  * success both times.
+ *
+ * An error that carries `txHash` says nothing about the transaction, so the
+ * caller keeps the hash and asks again. Without it, this hash will never be
+ * recorded.
  */
 export async function reconcileMilestoneAnchor(
   milestoneId: string,
@@ -802,7 +872,7 @@ export async function reconcileMilestoneAnchor(
   proofHash: string | null,
 ): Promise<ActionState> {
   const user = await getUser();
-  if (!user) return { error: "Your session expired. Sign in again." };
+  if (!user) return { error: "Your session expired. Sign in again.", txHash };
 
   const supabase = await createClient();
   const { data: milestone } = await supabase
@@ -811,10 +881,10 @@ export async function reconcileMilestoneAnchor(
     .eq("id", milestoneId)
     .maybeSingle();
 
-  if (!milestone) return { error: "That milestone no longer exists." };
+  if (!milestone) return { error: "That milestone no longer exists.", txHash };
 
   const target = anchorConfig(embedded(milestone.projects));
-  if (!target.ok) return { error: target.error };
+  if (!target.ok) return { error: target.error, txHash };
   const { config } = target;
 
   try {
@@ -826,12 +896,10 @@ export async function reconcileMilestoneAnchor(
     if (outcome.status === "failed") {
       return { error: "That transaction failed on chain. Nothing was recorded." };
     }
-    // The client names the action and hash it reconciles; on v2 both must be
-    // what the confirmed transaction actually signed.
-    if (config.version === 2) {
-      const problem = v2SignatureProblem(outcome.envelopeXdr, config, action, milestone.project_id, milestoneId, proofHash);
-      if (problem) return { error: problem };
-    }
+    // The client names the milestone, action and hash it reconciles; they must
+    // be what the confirmed transaction actually signed.
+    const problem = signatureProblem(outcome.envelopeXdr, config, action, milestone.project_id, milestoneId, proofHash);
+    if (problem) return { error: problem };
 
     return await recordAnchor(config, {
       milestoneId,
@@ -844,17 +912,17 @@ export async function reconcileMilestoneAnchor(
       userId: user.id,
     });
   } catch (error) {
-    return { error: describe(error, config) };
+    return { error: describe(error, config), txHash };
   }
 }
 
 /**
- * Why a v2 envelope can't be recorded as `action` on this milestone under
- * `proofHash`, or null when it can. The four arguments of submit, approve and
- * reject are (project, milestone, signer, proof hash), and the signer named
- * must be the account that signed.
+ * Why an envelope can't be recorded as `action` on this milestone under
+ * `proofHash`, or null when it can. The arguments are (project, milestone,
+ * signer, proof hash), and the signer named must be the account that signed.
+ * On v1, approve and reject carry no hash.
  */
-function v2SignatureProblem(
+function signatureProblem(
   envelopeXdr: string,
   config: ChainConfig,
   action: AnchorAction,
@@ -864,8 +932,9 @@ function v2SignatureProblem(
 ): string | null {
   try {
     const { source, args } = signedInvocation(envelopeXdr, config, METHOD[action]);
-    const signedHash = Buffer.from(args[3] as Uint8Array).toString("hex");
-    if (args[0] !== projectId || args[1] !== milestoneId || args[2] !== source || signedHash !== proofHash) {
+    const signedHash = args[3] ? Buffer.from(args[3] as Uint8Array).toString("hex") : null;
+    const expectedHash = config.version === 2 || action === "submit" ? proofHash : null;
+    if (args[0] !== projectId || args[1] !== milestoneId || args[2] !== source || signedHash !== expectedHash) {
       return "That signature is for a different milestone or proof.";
     }
     return null;
@@ -943,20 +1012,30 @@ async function checkV2Role(
  * version is read from the contract, not guessed: the record is the authority
  * on what was written, and a concurrent submission would make a local counter
  * wrong.
+ *
+ * The transaction has landed by now, so an error that carries `txHash` is one
+ * to retry with `reconcileMilestoneAnchor`. An error without it is final.
  */
-async function recordAnchor(
-  config: ChainConfig,
-  params: {
-    milestoneId: string;
-    projectId: string;
-    action: AnchorAction;
-    proofHash: string | null;
-    txHash: string;
-    signer: string;
-    ledger: number | null;
-    userId: string;
-  },
-): Promise<ActionState> {
+async function recordAnchor(config: ChainConfig, params: AnchorRecord): Promise<ActionState> {
+  try {
+    return await writeAnchor(config, params);
+  } catch (error) {
+    return { error: describe(error, config), txHash: params.txHash };
+  }
+}
+
+type AnchorRecord = {
+  milestoneId: string;
+  projectId: string;
+  action: AnchorAction;
+  proofHash: string | null;
+  txHash: string;
+  signer: string;
+  ledger: number | null;
+  userId: string;
+};
+
+async function writeAnchor(config: ChainConfig, params: AnchorRecord): Promise<ActionState> {
   // v2 rows also carry the threshold and approvals after the call; their
   // presence is what marks a v2 row (see the anchor_approval_counts migration).
   let version: number;
@@ -1006,7 +1085,7 @@ async function recordAnchor(
     // recorded — a reconcile catching what the live poll also caught. The row
     // exists, which is all anyone wanted.
     if (error.code === "23505") return { ok: true };
-    return { error: error.message };
+    return { error: error.message, txHash: params.txHash };
   }
 
   revalidateAll();
@@ -1046,7 +1125,7 @@ function describe(error: unknown, config?: ChainConfig): string {
   const v2 = config?.version === 2;
 
   // Codes 1 to 6 share their names with v1, and mostly their meaning.
-  if (message.includes("ProjectExists")) return "This project is already registered on chain.";
+  if (message.includes("ProjectExists")) return ALREADY_ON_CHAIN;
   if (message.includes("ProjectNotFound")) {
     return "This project is not registered on chain yet.";
   }

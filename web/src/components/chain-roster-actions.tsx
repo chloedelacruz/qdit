@@ -16,7 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { joinRoster, setThreshold } from "@/lib/chain/join-roster";
-import { ICON } from "@/lib/icons";
+import { ICON, type IconComponent } from "@/lib/icons";
 import type { StellarNetwork } from "@/lib/stellar";
 
 type Target = { projectId: string; network: StellarNetwork };
@@ -31,6 +31,7 @@ export function AddToRosterButton({
 }: Target & { label: string; title: string; member?: string }) {
   return (
     <OwnerSignsDialog
+      icon={ICON.add}
       label={label}
       title={title}
       description="Each wallet has one role. You sign this with the owner account."
@@ -57,6 +58,7 @@ export function SetThresholdButton({
 }: Target & { threshold: number; approvers: number }) {
   return (
     <OwnerSignsDialog
+      icon={ICON.settings}
       label="Change"
       title="Change approvals needed"
       description="You sign this with the owner account. Milestones already approved stay approved."
@@ -80,6 +82,7 @@ export function SetThresholdButton({
 }
 
 function OwnerSignsDialog({
+  icon: Icon,
   label,
   title,
   description,
@@ -88,6 +91,7 @@ function OwnerSignsDialog({
   sign,
   children,
 }: {
+  icon: IconComponent;
   label: string;
   title: string;
   description: string;
@@ -107,6 +111,7 @@ function OwnerSignsDialog({
       <DialogTrigger asChild>
         {/* The title, because a row of buttons all called "Change" says little read aloud. */}
         <Button variant="outline" size="sm" aria-label={title}>
+          <Icon aria-hidden />
           {label}
         </Button>
       </DialogTrigger>
@@ -134,7 +139,7 @@ function OwnerSignsDialog({
           <div ref={walletSlot} data-slot="wallet-chooser" />
           <DialogFooter>
             <Button type="submit" disabled={pending}>
-              {pending ? <ICON.spinner className="animate-spin" aria-hidden /> : null}
+              {pending ? <ICON.spinner className="animate-spin" aria-hidden /> : <ICON.anchor aria-hidden />}
               {submitLabel}
             </Button>
           </DialogFooter>

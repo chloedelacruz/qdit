@@ -30,6 +30,8 @@ export function MobileTabBar({
 }) {
   const pathname = usePathname();
   const tabs = mobileTabs(slug);
+  // A page with no tab of its own is under More, so More says where you are.
+  const underMore = !tabs.some((tab) => isActive(pathname, tab));
 
   return (
     <nav
@@ -50,7 +52,7 @@ export function MobileTabBar({
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "focus-ring transition-qdit flex h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium",
+                  "focus-ring transition-qdit flex h-14 flex-col items-center justify-center gap-1 text-xs font-medium",
                   "touch-manipulation",
                   active ? "text-sidebar-primary" : "text-muted-foreground",
                 )}
@@ -72,10 +74,11 @@ export function MobileTabBar({
             onClick={onMore}
             aria-expanded={moreOpen}
             aria-haspopup="dialog"
+            aria-current={underMore ? "true" : undefined}
             className={cn(
-              "focus-ring transition-qdit flex h-14 w-full flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium",
+              "focus-ring transition-qdit flex h-14 w-full flex-col items-center justify-center gap-1 text-xs font-medium",
               "touch-manipulation",
-              moreOpen ? "text-sidebar-primary" : "text-muted-foreground",
+              moreOpen || underMore ? "text-sidebar-primary" : "text-muted-foreground",
             )}
           >
             <ICON.more className="size-5" />

@@ -4,6 +4,7 @@ import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { MemberChip } from "@/components/data-list";
+import { DueDate } from "@/components/due-date";
 import { MemberAvatar } from "@/components/rows";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { updateTaskFields } from "@/lib/actions";
 import { TASK_PRIORITY, TASK_PRIORITY_ORDER, type TaskPriority } from "@/lib/constants";
+import { formatDay } from "@/lib/dates";
 import { ICON } from "@/lib/icons";
 import type { TaskFieldsInput } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
@@ -127,7 +129,7 @@ export function TaskAssigneeMenu({
           <span
             aria-hidden
             className={cn(
-              "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-medium",
+              "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-medium",
               current.initials
                 ? "bg-accent text-accent-foreground"
                 : "border border-dashed border-border-strong text-muted-foreground",
@@ -268,7 +270,16 @@ export function TaskMilestoneMenu({
  * native input fires `change` on every complete segment, which would save a
  * new due date per keystroke. Here the date is saved once, on Save or Enter.
  */
-export function TaskDueDatePicker({ taskId, dueDate }: { taskId: string; dueDate: string | null }) {
+export function TaskDueDatePicker({
+  taskId,
+  dueDate,
+  done,
+}: {
+  taskId: string;
+  dueDate: string | null;
+  /** Finished work is never overdue. */
+  done: boolean;
+}) {
   const { shown, save, pending } = useTaskField<string | null>(taskId, dueDate, (next) => ({
     dueDate: next,
   }));
@@ -284,10 +295,14 @@ export function TaskDueDatePicker({ taskId, dueDate }: { taskId: string; dueDate
       }}
     >
       <PopoverTrigger
-        aria-label={`Due date: ${shown ?? "none"}. Change due date.`}
+        aria-label={`Due date: ${shown ? formatDay(shown) : "none"}. Change due date.`}
         className={cn(fieldTrigger, pending && "opacity-60")}
       >
-        {shown ? <span className="tabular-nums">{shown}</span> : <Unset>No due date</Unset>}
+        {shown ? (
+          <DueDate date={shown} done={done} className="tabular-nums" />
+        ) : (
+          <Unset>No due date</Unset>
+        )}
       </PopoverTrigger>
 
       <PopoverContent align="start" className="w-64 p-3">

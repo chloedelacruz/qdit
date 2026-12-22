@@ -15,6 +15,7 @@ const { StaffSubmissionActions } = await import("@/components/hackathon/staff-su
 const { StaffSubmissionsTable } = await import("@/components/hackathon/staff-submissions-table");
 const { StaffLeaderboard } = await import("@/components/hackathon/staff-leaderboard");
 const { StaffPitchOrder } = await import("@/components/hackathon/staff-pitch-order");
+const { StaffJudgeForm, pointAfterKey } = await import("@/components/hackathon/staff-judge-form");
 const { StaffPanel } = await import("@/components/hackathon/staff-panel");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 
@@ -143,5 +144,22 @@ describe("team content goes through toPlainText", () => {
     expectClean(markup);
     expect(markup).toContain("@ana");
     expect(markup).toContain("Ana R");
+  });
+});
+
+describe("StaffJudgeForm", () => {
+  it("moves with the arrow keys and wraps at both ends", () => {
+    expect(pointAfterKey("ArrowRight", 2)).toBe(3);
+    expect(pointAfterKey("ArrowDown", 2)).toBe(1);
+    expect(pointAfterKey("ArrowUp", 5)).toBe(1);
+    expect(pointAfterKey("ArrowLeft", 1)).toBe(5);
+    expect(pointAfterKey("Tab", 2)).toBeNull();
+  });
+
+  it("starts saved, with one Tab stop per criterion", () => {
+    const saved = { clarity: 4, structure: 3, accuracy: 5, connections: 3, pitch: 4, note: null };
+    const markup = html(createElement(StaffJudgeForm, { submissionId: S, teamName: CLEAN, saved }));
+    expect(markup).not.toContain("Unsaved changes");
+    expect(markup.match(/role="radio"[^>]*tabindex="0"/gi)).toHaveLength(5);
   });
 });

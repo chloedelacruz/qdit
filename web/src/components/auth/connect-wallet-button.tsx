@@ -9,12 +9,13 @@ import { registerPath } from "@/lib/auth/next-path";
 import { ICON } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import {
+  APP_NETWORK,
   connectWallet,
   isRejectedError,
+  messageOf,
   signTransaction,
   walletNetwork,
   wrongNetworkMessage,
-  APP_NETWORK,
 } from "@/lib/wallet";
 
 /**
@@ -147,7 +148,7 @@ export function ConnectWalletButton({
       // state, and re-enabling the button first invites a second click that
       // starts a second challenge.
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = messageOf(error);
 
       // Closing the wallet chooser, or declining the signature, is a decision.
       // A red toast for it would be scolding someone for changing their mind.

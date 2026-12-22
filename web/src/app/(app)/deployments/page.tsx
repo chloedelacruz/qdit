@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { DataList } from "@/components/data-list";
 import { FilterBar } from "@/components/filter-bar";
+import { NoRowsAction } from "@/components/no-rows-action";
 import { PageHeader } from "@/components/page-header";
 import { DeploymentRowActions } from "@/components/entity-row-actions";
 import { DeploymentListRow } from "@/components/rows";
@@ -80,6 +81,7 @@ export default async function AllDeploymentsPage({
           icon: ICON.deployment,
           title: "No deployments yet",
           description: "Record one on its project once a contract is deployed.",
+          action: <NoRowsAction hasProjects={projects.length > 0} />,
         }}
       >
         {page.rows.map((deployment) => (

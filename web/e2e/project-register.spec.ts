@@ -57,7 +57,7 @@ test("the wallet confirms first, then the project is created, registered", async
   await expect(dialog).toBeHidden({ timeout: 60_000 });
   await expect(page.getByText("Project created", { exact: true })).toBeVisible();
 
-  await page.goto(`/projects/${slugFor(name)}`);
+  await page.waitForURL(new RegExp(`/projects/${slugFor(name)}$`));
   const chain = page.locator("#chain");
   await expect(chain.getByText("On chain", { exact: true })).toBeVisible();
   await expect(chain.getByRole("button", { name: "Register on chain" })).toHaveCount(0);
@@ -91,6 +91,6 @@ test("closing the chooser creates nothing, and offers to create without register
   await expect(dialog).toBeHidden({ timeout: 20_000 });
   await expect(page.getByText("Project created", { exact: true })).toBeVisible();
 
-  await page.goto(`/projects/${slugFor(name)}`);
+  await page.waitForURL(new RegExp(`/projects/${slugFor(name)}$`));
   await expect(page.locator("#chain").getByText("Not on chain", { exact: true })).toBeVisible();
 });

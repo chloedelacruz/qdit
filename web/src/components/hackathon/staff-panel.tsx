@@ -5,6 +5,16 @@ import { toast } from "sonner";
 
 import { Field, SelectField } from "@/components/form-dialog";
 import { StatusBadge } from "@/components/status-badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,7 +34,9 @@ export interface StaffMember {
 
 /**
  * Hackathon staff (WP-4.7, D-115): list, add by username as admin or judge
- * (adding someone already listed changes their role), remove. The last-admin
+ * (adding someone already listed changes their role), remove. Removing
+ * someone else can be undone from the toast; removing yourself cannot, because
+ * the right to add staff goes with it, so that one asks first. The last-admin
  * and staff-on-team refusals come back as sentences and show in place.
  */
 export function StaffPanel({
@@ -84,9 +96,13 @@ export function StaffPanel({
               <option value="admin">Admin</option>
             </SelectField>
           </Field>
-          <Button type="submit" disabled={pending} className="pointer-coarse:h-11">
-            {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
-            Add or change
+          <Button type="submit" variant="outline" disabled={pending} className="pointer-coarse:h-11">
+            {pending ? (
+              <ICON.spinner className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <ICON.members data-icon="inline-start" />
+            )}
+            Save staff member
           </Button>
         </div>
         {state.error ? (
@@ -110,7 +126,36 @@ function StaffRow({
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const name = toPlainText(member.username ?? member.user_id.slice(0, 8), 64);
+
+  function remove() {
+    start(async () => {
+      const result = await removeHackathonStaff(hackathonId, member.username ?? "");
+      setConfirmOpen(false);
+      setError(result.ok ? null : (result.error ?? "Could not remove."));
+      if (!result.ok) return;
+      toast.success(
+        `Removed @${name}.`,
+        isSelf ? undefined : { action: { label: "Undo", onClick: () => void undo() } },
+      );
+    });
+  }
+
+  // Runs after this row is gone, so it reports through toasts only.
+  async function undo() {
+    const data = new FormData();
+    data.set("hackathonId", hackathonId);
+    data.set("username", member.username ?? "");
+    data.set("role", member.role);
+    try {
+      const result = await addHackathonStaff({}, data);
+      if (result.ok) toast.success(`@${name} is back.`);
+      else toast.error(result.error ?? `Could not add @${name} back.`);
+    } catch {
+      toast.error(`Could not add @${name} back.`);
+    }
+  }
 
   return (
     <li className="px-3 py-1.5 text-sm">
@@ -131,15 +176,13 @@ function StaffRow({
         variant="ghost"
         disabled={pending || !member.username}
         aria-label={`Remove @${name}`}
-        onClick={() =>
-          start(async () => {
-            const result = await removeHackathonStaff(hackathonId, member.username ?? "");
-            setError(result.ok ? null : (result.error ?? "Could not remove."));
-            if (result.ok) toast.success(`Removed @${name}.`);
-          })
-        }
+        onClick={() => (isSelf ? setConfirmOpen(true) : remove())}
       >
-        {pending ? <ICON.spinner className="animate-spin" /> : null}
+        {pending ? (
+          <ICON.spinner className="animate-spin" data-icon="inline-start" />
+        ) : (
+          <ICON.close data-icon="inline-start" />
+        )}
         Remove
       </Button>
       </div>
@@ -148,6 +191,33 @@ function StaffRow({
           {error}
         </p>
       ) : null}
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove yourself from staff?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You lose access to this hackathon&apos;s staff pages straight away. Only another admin
+              can add you back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={pending}
+              // Stays open until the action has answered.
+              onClick={(event) => {
+                event.preventDefault();
+                remove();
+              }}
+            >
+              {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
+              Remove me
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   );
 }

@@ -118,10 +118,8 @@ describe("registering an existing project on v2", () => {
 
   it("says a project the contract already has is registered", async () => {
     buildUnsigned.mockRejectedValue(new Error("ProjectExists"));
-    expect(await actions.prepareProjectRegistration(PROJECT, OWNER, 2)).toEqual({
-      ok: false,
-      error: "This project is already registered on chain.",
-    });
+    const refused = await actions.prepareProjectRegistration(PROJECT, OWNER, 2);
+    expect(!refused.ok && refused.error).toContain("already registered on chain, but qdit didn't record");
   });
 
   it("is refused with v2 off, while v1 works and records version 1", async () => {

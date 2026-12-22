@@ -65,7 +65,7 @@ test.describe("creating a task", () => {
 
     const card = page.getByRole("article").filter({ hasText: title });
     await expect(card).toHaveCount(1);
-    await expect(card).toContainText("2026-09-30");
+    await expect(card).toContainText("30 Sep 2026");
     await expect(card.getByLabel(MEMBERS.ben.name)).toBeVisible();
 
     // And it is a real row, visible from the cross-project view too.

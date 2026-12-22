@@ -12,6 +12,7 @@ import {
   canContribute,
   getProject,
   getProjectRole,
+  getTask,
   listBoard,
   listMilestoneOptions,
   listProjectMembers,
@@ -30,7 +31,8 @@ export default async function ProjectBoardPage({
   const project = await getProject(slug);
   if (!project) notFound();
 
-  const filters = parseFilters(await searchParams);
+  const raw = await searchParams;
+  const filters = parseFilters(raw);
   const [board, members, milestones, role] = await Promise.all([
     listBoard({ projectId: project.id }, filters),
     // Only this project's members: anyone else could not see the task.
@@ -38,6 +40,11 @@ export default async function ProjectBoardPage({
     listMilestoneOptions(project.id),
     getProjectRole(project.id),
   ]);
+
+  // A linked task can sit past a column's limit or behind a filter.
+  const taskId = typeof raw.task === "string" ? raw.task : null;
+  const loaded = board.columns.some((column) => column.rows.some((row) => row.id === taskId));
+  const openTaskFallback = taskId && !loaded ? await getTask(project.id, taskId) : undefined;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -62,7 +69,6 @@ export default async function ProjectBoardPage({
       <FilterBar
         filters={filters}
         placeholder="Search tasks…"
-        sorts={["due", "name"]}
         facets={[
           {
             key: "priority",
@@ -88,7 +94,7 @@ export default async function ProjectBoardPage({
         ]}
       />
 
-      {board.matched === 0 && board.total > 0 ? (
+      {board.matched === 0 && board.total > 0 && !openTaskFallback ? (
         <p className="well rounded-xl border border-dashed border-border-strong px-6 py-12 text-center text-sm text-muted-foreground">
           None of this project&apos;s {board.total} tasks match these filters.
         </p>
@@ -99,6 +105,7 @@ export default async function ProjectBoardPage({
           milestones={milestones}
           members={members}
           canEdit={canContribute(role)}
+          openTaskFallback={openTaskFallback}
         />
       )}
     </div>

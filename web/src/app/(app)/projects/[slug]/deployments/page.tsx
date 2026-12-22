@@ -51,23 +51,33 @@ export default async function ProjectDeploymentsPage({
         title="Deployments"
         info="The full release history, newest first."
         meta={<StatusBadge state={DEPLOYMENT_STATUS[project.deployment]} dot={false} />}
-        actions={canRecord ? <CreateDeploymentDialog projectId={project.id} /> : undefined}
+        actions={
+          canRecord ? (
+            <CreateDeploymentDialog
+              projectId={project.id}
+              // The empty list below has the filled one.
+              variant={page.total === 0 ? "outline" : undefined}
+            />
+          ) : undefined
+        }
       />
 
-      {/* Pipeline: not started → testnet → ready for mainnet → live. */}
+      {/* Pipeline: not started → testnet → ready for mainnet → live. A phone has
+          room to show the current and next names; the rest stay for screen
+          readers. */}
       <ol
         data-slot="deploy-pipeline"
         aria-label={`${project.name} deployment pipeline`}
-        className="mb-6 flex items-center gap-1.5"
+        className="mb-6 flex items-start gap-1.5"
       >
         {DEPLOYMENT_STATUS_ORDER.map((stage, index) => (
           <li
             key={stage}
             data-slot="deploy-stage"
             data-reached={index <= stageIndex}
-            className="flex-1"
+            aria-current={index === stageIndex ? "step" : undefined}
+            className="min-w-0 flex-1"
           >
-            <span className="sr-only">{DEPLOYMENT_STATUS[stage].label}</span>
             <span
               aria-hidden
               className={cn(
@@ -75,6 +85,15 @@ export default async function ProjectDeploymentsPage({
                 index <= stageIndex ? "bg-primary" : "well",
               )}
             />
+            <span
+              className={cn(
+                "mt-1.5 block text-xs",
+                index === stageIndex ? "text-foreground" : "text-muted-foreground",
+                index !== stageIndex && index !== stageIndex + 1 && "max-sm:sr-only",
+              )}
+            >
+              {DEPLOYMENT_STATUS[stage].label}
+            </span>
           </li>
         ))}
       </ol>

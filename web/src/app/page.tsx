@@ -35,9 +35,10 @@ export const revalidate = 300;
  * The page is built around a single argument: a milestone is a claim, and the
  * thing that makes qdit different from every other tracker is that the claim
  * arrives with what a stranger needs to check it. So the hero shows the
- * record, the middle shows the three moves that produce it, and the evidence
- * band shows the machinery underneath. There is no feature grid, because a
- * grid of icon tiles says nothing that a reader could not have guessed.
+ * record, and the middle shows the three moves that produce it. There is no
+ * feature grid, because a grid of icon tiles says nothing that a reader could
+ * not have guessed. No counts typed into the source either: they go stale, and
+ * the live band already shows real ones.
  */
 
 /** The three moves. Each is a real surface, shown rather than described. */
@@ -46,33 +47,33 @@ const STEPS = [
     n: "01",
     icon: ICON.board,
     title: "Track",
-    body: "Tasks, milestones and deployments on a board that behaves like a board. Nothing to configure before the first card.",
+    body: "Put your tasks on a board and group them into milestones. Nothing to set up before the first card.",
     vignette: <TrackVignette />,
   },
   {
     n: "02",
     icon: ICON.anchor,
     title: "Anchor",
-    body: "A milestone's proof is hashed and written to Stellar through the milestone_proof contract, signed by your own wallet.",
+    body: "Submit a milestone and write its fingerprint to Stellar, signed by your own wallet. The project owner approves it.",
     vignette: <AnchorVignette />,
   },
   {
     n: "03",
     icon: ICON.proof,
     title: "Verify",
-    body: "Anyone can paste the hash back and get an answer from the network — not from us, and not from your screenshot.",
+    body: "Anyone can paste the transaction hash and get an answer from the network, not from us or from your screenshot.",
     vignette: <VerifyVignette />,
   },
 ] as const;
 
-/** What a proof actually carries. Column names, because they are the promise. */
+/** What a proof actually carries, in the words a reviewer would use. */
 const RECORD_FIELDS = [
-  { field: "contract_id", body: "The contract the work was deployed to." },
-  { field: "tx_hash", body: "The transaction, resolvable on Horizon." },
-  { field: "network", body: "Testnet or Mainnet. Recorded, never inferred." },
-  { field: "wallet_address", body: "The account that signed. Yours, not ours." },
-  { field: "proof_url", body: "The tag, release or commit the claim points at." },
-  { field: "created_at", body: "When the record was made, in UTC." },
+  { field: "Contract", body: "The contract the work was deployed to." },
+  { field: "Transaction", body: "The transaction, which anyone can look up." },
+  { field: "Network", body: "Testnet or Mainnet. Recorded, never inferred." },
+  { field: "Signed by", body: "The account that signed. Yours, not ours." },
+  { field: "Link to the work", body: "The tag, release or commit the claim points at." },
+  { field: "Date", body: "When the record was made, in UTC." },
 ] as const;
 
 /** The rest of the surface area, as rows — the spec rules out icon tiles. */
@@ -90,16 +91,8 @@ const ALSO = [
   {
     icon: ICON.members,
     title: "Roles the database enforces",
-    body: "A hidden button is courtesy. The boundary is 30 row-level security policies underneath it.",
+    body: "The database checks your role too, so a hidden button is never the only protection.",
   },
-] as const;
-
-/** Evidence, not adjectives. Every number here is checkable from the repo. */
-const EVIDENCE = [
-  { value: "6", label: "contract functions", sub: "milestone_proof, on Soroban" },
-  { value: "26", label: "contract tests", sub: "plus clippy and fmt, clean" },
-  { value: "30", label: "RLS policies", sub: "across 8 tables" },
-  { value: "241", label: "app tests", sub: "117 unit, 124 end-to-end" },
 ] as const;
 
 export default async function Home() {
@@ -121,7 +114,7 @@ export default async function Home() {
         {/* Hero                                                              */}
         {/* ---------------------------------------------------------------- */}
         <section className="mx-auto w-full max-w-6xl px-6 pt-12 pb-14 sm:pt-20 sm:pb-20">
-          <div className="grid items-center gap-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16">
             <div>
               <Reveal>
                 <span className="surface inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs font-medium text-muted-foreground">
@@ -140,9 +133,9 @@ export default async function Home() {
 
               <Reveal delay={120}>
                 <p className="mt-6 max-w-xl text-[1.0625rem] leading-[1.65] text-muted-foreground">
-                  qdit is the task hub for Soroban teams. Projects, tasks and deployments live in
-                  one record — and every milestone carries the contract ID, transaction hash and
-                  signer that back it. Hand a reviewer a link, not a screenshot.
+                  qdit is the task hub for Stellar teams. Projects, tasks and deployments live in
+                  one place, and each milestone can carry a record on the network that anyone can
+                  check. Hand a reviewer a link, not a screenshot.
                 </p>
               </Reveal>
 
@@ -160,7 +153,17 @@ export default async function Home() {
 
                 <p className="mt-5 max-w-md text-xs text-muted-foreground">
                   Your wallet is your identity here. Registering takes a username, an email and
-                  a password once — so losing the wallet does not mean losing the workspace.
+                  a password once, so losing the wallet does not mean losing the workspace.
+                </p>
+                <p className="mt-2 max-w-md text-xs text-muted-foreground">
+                  Your first sign-in needs a Stellar wallet in a desktop browser. New here?{" "}
+                  <Link
+                    href="/user-guide"
+                    className="underline underline-offset-2 hover:text-foreground"
+                  >
+                    Read the guide
+                  </Link>
+                  .
                 </p>
               </Reveal>
             </div>
@@ -217,7 +220,7 @@ export default async function Home() {
             </h2>
           </Reveal>
 
-          <div className="mt-10 grid gap-4 md:grid-cols-3">
+          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
             {STEPS.map(({ n, icon: Icon, title, body, vignette }, i) => (
               <Reveal key={title} delay={i * 80}>
                 <article className="surface lift flex h-full flex-col rounded-xl border border-border p-4">
@@ -242,7 +245,7 @@ export default async function Home() {
         {/* ---------------------------------------------------------------- */}
         <section className="border-y border-border bg-surface-sunken">
           <div className="mx-auto w-full max-w-6xl px-6 py-24">
-            <div className="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
+            <div className="grid grid-cols-1 gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
               <Reveal>
                 <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
                   What a proof carries
@@ -251,8 +254,8 @@ export default async function Home() {
                   Everything a reviewer asks for, on the milestone itself.
                 </h2>
                 <p className="mt-5 max-w-sm text-[0.9375rem] leading-[1.65] text-muted-foreground">
-                  Not in a linked doc, not in a folder someone has to be granted. These are the
-                  columns — the record is the same one you built against all quarter.
+                  Not in a linked doc, not in a folder someone has to be granted. It is the
+                  same record your team worked from all quarter.
                 </p>
               </Reveal>
 
@@ -265,9 +268,7 @@ export default async function Home() {
                       key={field}
                       className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-6"
                     >
-                      <dt data-slot="hash" className="w-40 shrink-0 text-xs text-accent-foreground">
-                        {field}
-                      </dt>
+                      <dt className="w-40 shrink-0 text-sm font-medium">{field}</dt>
                       <dd className="text-sm text-muted-foreground">{body}</dd>
                     </div>
                   ))}
@@ -275,7 +276,7 @@ export default async function Home() {
               </Reveal>
             </div>
 
-            <div className="mt-16 grid gap-8 border-t border-border pt-12 sm:grid-cols-3">
+            <div className="mt-16 grid grid-cols-1 gap-8 border-t border-border pt-12 sm:grid-cols-3">
               {ALSO.map(({ icon: Icon, title, body }, i) => (
                 <Reveal key={title} delay={i * 70}>
                   {/* Icons ride inline with the heading at 14px — never in a
@@ -292,50 +293,9 @@ export default async function Home() {
         </section>
 
         {/* ---------------------------------------------------------------- */}
-        {/* Evidence                                                          */}
-        {/* ---------------------------------------------------------------- */}
-        <section className="mx-auto w-full max-w-6xl px-6 py-24">
-          <Reveal>
-            <p className="text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
-              Built to be checked
-            </p>
-            <h2 className="mt-3 max-w-lg text-[1.875rem] leading-tight tracking-tight text-balance sm:text-[2.25rem]">
-              A tool that asks you to trust a number should show its own.
-            </h2>
-          </Reveal>
-
-          <dl className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border lg:grid-cols-4">
-            {EVIDENCE.map(({ value, label, sub }, i) => (
-              <Reveal key={label} delay={i * 60}>
-                <div className="surface h-full px-5 py-6">
-                  <dd className="text-[2rem] leading-none font-semibold tracking-tight tabular-nums">
-                    {value}
-                  </dd>
-                  <dt className="mt-2.5 text-sm font-medium">{label}</dt>
-                  <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
-                </div>
-              </Reveal>
-            ))}
-          </dl>
-
-          <Reveal delay={120}>
-            <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>Contract build</span>
-              <span data-slot="hash" className="text-foreground">
-                d4bbe221…f2a8b4
-              </span>
-              <span aria-hidden>·</span>
-              <span>10,777 bytes</span>
-              <span aria-hidden>·</span>
-              <span>deployed to Stellar Testnet</span>
-            </p>
-          </Reveal>
-        </section>
-
-        {/* ---------------------------------------------------------------- */}
         {/* Close. The one place the brand gradient runs at full strength.    */}
         {/* ---------------------------------------------------------------- */}
-        <section className="mx-auto w-full max-w-6xl px-6 pb-24">
+        <section className="mx-auto w-full max-w-6xl px-6 py-24">
           <Reveal>
             <div className="bg-brand-gradient relative overflow-hidden rounded-2xl px-8 py-14 text-center sm:px-12 sm:py-16">
               <QditMark className="mx-auto size-11 text-white" flat />
@@ -361,7 +321,7 @@ export default async function Home() {
                   variant="ghost"
                   className="text-white hover:bg-white/12 hover:text-white focus-visible:border-white focus-visible:ring-white/50"
                 >
-                  <Link href="/proofs">Proof registry</Link>
+                  <Link href="/verify">Verify a proof</Link>
                 </Button>
               </div>
             </div>
@@ -377,17 +337,17 @@ export default async function Home() {
           </div>
 
           <nav className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:ml-auto">
-            <Link href="/dashboard" className="transition-qdit hover:text-foreground">
-              Dashboard
+            <Link href="/verify" className="transition-qdit hover:text-foreground">
+              Verify a proof
             </Link>
-            <Link href="/projects" className="transition-qdit hover:text-foreground">
-              Projects
+            <Link href="/user-guide" className="transition-qdit hover:text-foreground">
+              User guide
             </Link>
-            <Link href="/milestones" className="transition-qdit hover:text-foreground">
-              Milestones
+            <Link href="/docs" className="transition-qdit hover:text-foreground">
+              API docs
             </Link>
-            <Link href="/proofs" className="transition-qdit hover:text-foreground">
-              Proof registry
+            <Link href="/login" className="transition-qdit hover:text-foreground">
+              Sign in
             </Link>
           </nav>
 

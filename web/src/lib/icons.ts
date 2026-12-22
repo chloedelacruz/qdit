@@ -12,11 +12,13 @@ import {
   Menu,
   Moon,
   MoreHorizontal,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Send,
   Sun,
+  Trash2,
   Trophy,
   X,
 } from "lucide-react";
@@ -162,6 +164,8 @@ export const ICON = {
   menu: Menu,
   close: X,
   add: Plus,
+  edit: Pencil,
+  delete: Trash2,
   copy: Copy,
   copied: Check,
   /** The chosen option in a menu or list. */

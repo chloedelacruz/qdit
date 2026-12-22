@@ -69,10 +69,13 @@ export default async function HackathonAdminPage({ params }: { params: Promise<{
         actions={
           <>
             <Button asChild size="sm" variant="outline">
-              <Link href={`/hackathons/${slug}/judge`}>Judging</Link>
+              <Link href={`/hackathons/${slug}/judge`}>
+                <ICON.awaiting data-icon="inline-start" />
+                Judging
+              </Link>
             </Button>
             {/* Not score-derived, so it is here before release too (QDIT-63, D-123). */}
-            <Button asChild size="sm" variant={released ? "outline" : "default"}>
+            <Button asChild size="sm" variant="outline">
               <a href={`/api/hackathons/${slug}/export/submissions`} download>
                 <ICON.download data-icon="inline-start" />
                 Export submissions

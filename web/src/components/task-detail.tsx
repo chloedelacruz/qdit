@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { DueDate } from "@/components/due-date";
 import { TaskRowActions } from "@/components/entity-row-actions";
 import { MemberAvatar } from "@/components/rows";
 import { StatusBadge } from "@/components/status-badge";
@@ -20,7 +21,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { TASK_PRIORITY } from "@/lib/constants";
+import { TASK_PRIORITY, TASK_STATUS } from "@/lib/constants";
 import type { TaskRow } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -107,7 +108,11 @@ export function TaskDetailSheet({
                   the top right corner of the panel — `pr-11` once that button
                   has grown for a finger. */}
               <div className="flex items-center gap-2 pr-8 pointer-coarse:pr-11">
-                <TaskStatusMenu taskId={shown.id} status={shown.status} />
+                {canEdit ? (
+                  <TaskStatusMenu taskId={shown.id} status={shown.status} />
+                ) : (
+                  <StatusBadge state={TASK_STATUS[shown.status]} dot={false} />
+                )}
 
                 <span className="flex-1" />
 
@@ -118,7 +123,6 @@ export function TaskDetailSheet({
                   milestones={milestones}
                   members={members}
                   canEdit={canEdit}
-                  persistent
                 />
               </div>
 
@@ -196,9 +200,18 @@ export function TaskDetailSheet({
 
                 <Field label="Due">
                   {canEdit ? (
-                    <TaskDueDatePicker key={shown.id} taskId={shown.id} dueDate={shown.dueDate} />
+                    <TaskDueDatePicker
+                      key={shown.id}
+                      taskId={shown.id}
+                      dueDate={shown.dueDate}
+                      done={shown.status === "done"}
+                    />
                   ) : shown.dueDate ? (
-                    <span className="tabular-nums">{shown.dueDate}</span>
+                    <DueDate
+                      date={shown.dueDate}
+                      done={shown.status === "done"}
+                      className="tabular-nums"
+                    />
                   ) : (
                     <Unset>No due date</Unset>
                   )}
@@ -220,7 +233,7 @@ export function TaskDetailSheet({
                 ) : (
                   <p className="text-muted-foreground">
                     {canEdit
-                      ? "None yet — add one from Edit."
+                      ? "None yet. Add one from Edit."
                       : "No description."}
                   </p>
                 )}

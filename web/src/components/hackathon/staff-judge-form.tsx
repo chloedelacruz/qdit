@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,15 @@ const CRITERION_LABEL: Record<Criterion, string> = {
 };
 
 const POINTS = [1, 2, 3, 4, 5] as const;
+
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+
+/** The point an arrow key moves to from `current`, wrapping at the ends. Null for any other key. */
+export function pointAfterKey(key: string, current: number): number | null {
+  const step = STEP[key];
+  if (step === undefined) return null;
+  return ((current - 1 + step + POINTS.length) % POINTS.length) + 1;
+}
 
 export interface JudgeFormScore {
   clarity: number;
@@ -51,6 +60,19 @@ export function StaffJudgeForm({
       ? Object.fromEntries(JUDGE_CRITERIA.map((k) => [k, saved[k]]))
       : {},
   );
+  const [note, setNote] = useState(saved?.note ?? "");
+  // Saving re-renders the page with the new `saved`, which clears this.
+  const dirty =
+    JUDGE_CRITERIA.some((k) => values[k] !== saved?.[k]) || note.trim() !== (saved?.note ?? "").trim();
+
+  // Closing or reloading the tab would drop what is not saved.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   const [state, formAction, pending] = useActionState(
     async (prev: StaffActionState, formData: FormData) => {
       const result = await saveJudgeScore(prev, formData);
@@ -83,7 +105,18 @@ export function StaffJudgeForm({
               {CRITERION_LABEL[key]}
             </span>
             <input type="hidden" name={key} value={values[key] ?? ""} />
-            <div role="radiogroup" aria-label={CRITERION_LABEL[key]} className="flex gap-1">
+            <div
+              role="radiogroup"
+              aria-label={CRITERION_LABEL[key]}
+              className="flex gap-1"
+              onKeyDown={(event) => {
+                const next = pointAfterKey(event.key, Number((event.target as HTMLElement).textContent));
+                if (next === null) return;
+                event.preventDefault();
+                setValues((v) => ({ ...v, [key]: next }));
+                (event.currentTarget.children[next - 1] as HTMLElement).focus();
+              }}
+            >
               {POINTS.map((p) => {
                 const selected = values[key] === p;
                 return (
@@ -92,6 +125,8 @@ export function StaffJudgeForm({
                     type="button"
                     role="radio"
                     aria-checked={selected}
+                    // One Tab stop per group; the arrows move inside it.
+                    tabIndex={selected || (values[key] == null && p === 1) ? 0 : -1}
                     aria-label={`${CRITERION_LABEL[key]} ${p}`}
                     onClick={() => setValues((v) => ({ ...v, [key]: p }))}
                     className={cn(
@@ -122,7 +157,8 @@ export function StaffJudgeForm({
           name="note"
           rows={2}
           maxLength={2000}
-          defaultValue={saved?.note ?? ""}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
         />
         {state.fieldErrors?.note ? <p className="text-xs text-destructive">{state.fieldErrors.note}</p> : null}
       </div>
@@ -134,13 +170,20 @@ export function StaffJudgeForm({
       ) : null}
 
       <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" disabled={pending}>
-          {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
+        {/* Filled only where there is something to save: the page has one of
+            these per team. */}
+        <Button type="submit" size="sm" variant={dirty ? "default" : "outline"} disabled={pending}>
+          {pending ? (
+            <ICON.spinner className="animate-spin" data-icon="inline-start" />
+          ) : (
+            <ICON.selected data-icon="inline-start" />
+          )}
           {saved ? "Update score" : "Save score"}
         </Button>
         <span className="text-xs text-muted-foreground tabular-nums">
           Your total: {total == null ? "—" : `${total} / 25`}
         </span>
+        {dirty ? <span className="text-xs text-muted-foreground">Unsaved changes</span> : null}
       </div>
     </form>
   );

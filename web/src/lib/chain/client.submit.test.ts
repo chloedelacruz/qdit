@@ -251,13 +251,25 @@ describe("submitSigned — pending, with the hash kept", () => {
     expect(ctl.sendCalls).toBe(2);
   });
 
-  it("throws when not a single send reaches the network — nothing to keep", async () => {
-    ctl.send = [new Error("network down")]; // every attempt throws
+  it("returns pending when every send threw: one may have been accepted before its answer was lost", async () => {
+    ctl.send = [new Error("network down")];
 
-    await expect(drive(submitSigned("xdr", CONFIG, METHOD))).rejects.toThrow(
-      "could not be submitted after 4 attempts",
-    );
+    await expect(drive(submitSigned("xdr", CONFIG, METHOD))).resolves.toMatchObject({ status: "pending", txHash: TX_HASH });
     expect(ctl.sendCalls).toBe(4);
+  });
+
+  it("throws when the network only ever said to try later: nothing was sent", async () => {
+    ctl.send = [{ status: "TRY_AGAIN_LATER" }];
+
+    await expect(drive(submitSigned("xdr", CONFIG, METHOD))).rejects.toThrow("nothing was sent");
+  });
+
+  it("asks the ledger when a resend is refused, because the first send may have landed", async () => {
+    ctl.send = [new Error("timeout"), { status: "ERROR" }];
+    ctl.get = [{ status: "NOT_FOUND" }];
+
+    await expect(drive(submitSigned("xdr", CONFIG, METHOD))).resolves.toMatchObject({ status: "pending", txHash: TX_HASH });
+    expect(ctl.sendCalls).toBe(2);
   });
 });
 

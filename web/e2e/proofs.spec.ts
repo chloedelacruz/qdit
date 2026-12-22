@@ -32,6 +32,7 @@ test.describe("proof registry", () => {
     // Read a real contract ID out of the DOM rather than hardcoding one.
     await page.goto(`/projects/${PROJECT.slug}`);
     const contractId = await page
+      .getByRole("region", { name: /^On chain/ })
       .locator('[data-slot="hash"]')
       .first()
       .getAttribute("title");

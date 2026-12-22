@@ -45,7 +45,7 @@ test.describe("project board", () => {
     const card = page.getByRole("article").filter({ hasText: TASKS.inProgress });
 
     await expect(card).toContainText("Testnet deployment");
-    await expect(card).toContainText("2026-08-03");
+    await expect(card).toContainText("3 Aug 2026");
     await expect(card.getByLabel(MEMBERS.owner.name)).toBeVisible();
   });
 

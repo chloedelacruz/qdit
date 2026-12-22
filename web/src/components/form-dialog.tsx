@@ -1,6 +1,6 @@
 "use client";
 
-import React, { startTransition, useActionState, useRef, useState } from "react";
+import React, { startTransition, useActionState, useCallback, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -22,9 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { ActionState } from "@/lib/actions";
+import { formSnapshot } from "@/lib/form-snapshot";
 import { createSubmitGate } from "@/lib/submit-gate";
 import { cn } from "@/lib/utils";
-import { ICON } from "@/lib/icons";
+import { ICON, type IconComponent } from "@/lib/icons";
 
 const EMPTY: ActionState = {};
 
@@ -65,6 +66,9 @@ const SCROLL_FROM_SM = "sm:max-h-[calc(100dvh-4rem)] sm:overflow-y-auto";
  * Copies of this drift — one grows a spinner, another forgets to reset, a third
  * closes optimistically and eats the user's input.
  *
+ * It also never loses typed text by accident: a close request is ignored while
+ * the form is saving, and asks first once something in it has changed.
+ *
  * Fields are supplied as a render prop so they can read `fieldErrors` without
  * this component knowing anything about a particular entity.
  */
@@ -73,6 +77,8 @@ export function FormDialog({
   title,
   description,
   submitLabel,
+  submitIcon: SubmitIcon = ICON.selected,
+  confirmDiscard = true,
   successMessage,
   onSuccess,
   action,
@@ -89,6 +95,13 @@ export function FormDialog({
   description?: string;
   /** A function when the label depends on the last result ("Check again"). */
   submitLabel: string | ((state: ActionState) => string);
+  /** Beside the submit label. A spinner takes its place while saving. */
+  submitIcon?: IconComponent;
+  /**
+   * Ask before closing over unsaved changes. Off only for a form that keeps
+   * its own draft, where closing loses nothing.
+   */
+  confirmDiscard?: boolean;
   /** A function when it depends on the result. Null shows no toast. */
   successMessage: string | ((result: ActionState) => string | null);
   /** Called after a success, once the dialog is closing. */
@@ -122,6 +135,16 @@ export function FormDialog({
   const setOpen = onOpenChange ?? setUncontrolledOpen;
 
   const formRef = useRef<HTMLFormElement>(null);
+  // What the form held when it opened, to tell whether anything was changed.
+  const opened = useRef("");
+  const attachForm = useCallback((form: HTMLFormElement | null) => {
+    formRef.current = form;
+    if (form) opened.current = formSnapshot(new FormData(form));
+  }, []);
+
+  const [confirming, setConfirming] = useState(false);
+  const returnFocus = useRef<Element | null>(null);
+  const questionId = useId();
   const gate = useRef(createSubmitGate());
   const [locked, setLocked] = useState(false);
 
@@ -131,21 +154,21 @@ export function FormDialog({
    * this dialog lives in — an effect keyed on the returned state can miss the
    * transition and leave the dialog sitting open over a row that was created.
    */
-  const [state, formAction, pending] = useActionState(
+  const [result, formAction, pending] = useActionState(
     async (previous: ActionState, formData: FormData) => {
       try {
-        const result = await action(previous, formData);
+        const outcome = await action(previous, formData);
 
-        if (result.ok) {
+        if (outcome.ok) {
           setOpen(false);
           formRef.current?.reset();
           const message =
-            typeof successMessage === "function" ? successMessage(result) : successMessage;
+            typeof successMessage === "function" ? successMessage(outcome) : successMessage;
           if (message) toast.success(message);
-          onSuccess?.(result);
+          onSuccess?.(outcome);
         }
 
-        return result;
+        return outcome;
       } finally {
         if (singleSubmit) {
           gate.current.release();
@@ -156,8 +179,38 @@ export function FormDialog({
     EMPTY,
   );
 
+  // The action state outlives a close, so a reopened form would show the last
+  // attempt's errors. Whatever it held at opening is not this attempt's.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [stale, setStale] = useState<ActionState | null>(null);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setConfirming(false);
+    if (open) setStale(result);
+  }
+  const state = result === stale ? EMPTY : result;
+
+  const busy = pending || locked;
+
+  /** Every way out but success: Cancel, the close button, Escape, outside. */
+  function requestClose() {
+    if (busy || confirming) return;
+    const form = formRef.current;
+    if (confirmDiscard && form && formSnapshot(new FormData(form)) !== opened.current) {
+      returnFocus.current = document.activeElement;
+      setConfirming(true);
+      return;
+    }
+    setOpen(false);
+  }
+
+  function keepEditing() {
+    setConfirming(false);
+    if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
+  }
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : requestClose())}>
       {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
 
       <DialogContent
@@ -177,7 +230,7 @@ export function FormDialog({
         {/* noValidate: the browser's own bubbles would pre-empt the inline
             messages, which are the ones that match the server's rules. */}
         <form
-          ref={formRef}
+          ref={attachForm}
           action={formAction}
           className="space-y-3.5"
           noValidate
@@ -187,6 +240,7 @@ export function FormDialog({
             // typed and let a retry bounce on empty fields. Dispatching from
             // here skips that reset. Success still resets, in the action above.
             event.preventDefault();
+            setConfirming(false);
             if (singleSubmit) {
               if (!gate.current.enter()) return;
               setLocked(true);
@@ -217,19 +271,57 @@ export function FormDialog({
               the dialog's 1rem padding, which would leave a strip of fields
               showing below the buttons. */}
           <DialogFooter className="sticky -bottom-4 z-10 bg-popover bg-linear-to-b from-muted/50 to-muted/50 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <Button
-              type="button"
-              variant="ghost"
-              className="pointer-coarse:h-11"
-              onClick={() => setOpen(false)}
-            >
-              Cancel
-            </Button>
-            {extraActions?.(state, pending || locked)}
-            <Button type="submit" disabled={pending || locked} className="pointer-coarse:h-11">
-              {pending ? <ICON.spinner className="animate-spin" data-icon="inline-start" /> : null}
-              {typeof submitLabel === "function" ? submitLabel(state) : submitLabel}
-            </Button>
+            {confirming ? (
+              <div
+                role="group"
+                aria-labelledby={questionId}
+                className="flex w-full flex-col gap-2 sm:flex-row sm:items-center"
+              >
+                <p id={questionId} className="text-sm sm:mr-auto">
+                  Discard what you typed?
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  autoFocus
+                  className="pointer-coarse:h-11"
+                  onClick={keepEditing}
+                >
+                  <ICON.edit data-icon="inline-start" />
+                  Keep editing
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="pointer-coarse:h-11"
+                  onClick={() => setOpen(false)}
+                >
+                  <ICON.delete data-icon="inline-start" />
+                  Discard
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  className="pointer-coarse:h-11"
+                  onClick={requestClose}
+                >
+                  Cancel
+                </Button>
+                {extraActions?.(state, busy)}
+                <Button type="submit" disabled={busy} className="pointer-coarse:h-11">
+                  {pending ? (
+                    <ICON.spinner className="animate-spin" data-icon="inline-start" />
+                  ) : (
+                    <SubmitIcon data-icon="inline-start" />
+                  )}
+                  {typeof submitLabel === "function" ? submitLabel(state) : submitLabel}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -281,7 +373,7 @@ export function Field({
  * A native select's dropdown is painted by the browser, not built from the
  * DOM. That makes it unstylable, unselectable and absent from screenshots —
  * and on Chrome it takes the popup's background from the control's own
- * `background-color`, which here was translucent (`dark:bg-input/30`). Blended
+ * `background-color`, which here was translucent (`dark:bg-field/30`). Blended
  * against the platform's white it produced a near-white popup carrying the
  * dark theme's light `color`: options that were technically rendered and
  * effectively invisible. `color-scheme: dark` alone does not fix it, and no

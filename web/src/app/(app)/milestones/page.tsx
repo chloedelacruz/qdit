@@ -4,6 +4,7 @@ import { DataList } from "@/components/data-list";
 import { MilestoneRowActions } from "@/components/entity-row-actions";
 import { FilterBar } from "@/components/filter-bar";
 import { MilestoneStatusMenu } from "@/components/milestone-status-menu";
+import { NoRowsAction } from "@/components/no-rows-action";
 import { PageHeader } from "@/components/page-header";
 import { MilestoneListRow } from "@/components/rows";
 import { MILESTONE_STATUS } from "@/lib/constants";
@@ -50,7 +51,8 @@ export default async function AllMilestonesPage({
       <FilterBar
         filters={filters}
         placeholder="Search milestones…"
-        sorts={["updated", "name", "progress", "due"]}
+        sorts={["manual", "name", "progress", "due"]}
+        defaultSort="manual"
         facets={[
           {
             key: "project",
@@ -81,6 +83,7 @@ export default async function AllMilestonesPage({
           icon: ICON.milestone,
           title: "No milestones yet",
           description: "Create one inside a project and it shows up here.",
+          action: <NoRowsAction hasProjects={projects.length > 0} />,
         }}
       >
         {page.rows.map((milestone) => (

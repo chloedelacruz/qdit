@@ -55,10 +55,18 @@ import { cn } from "@/lib/utils";
 
 type StepState = "unknown" | "pending" | "done";
 
+type NetworkAnswer = { address: string; network: StellarNetwork | null | undefined };
+
+/** Step 2's state. No connected wallet, or an answer about another one, is unknown. */
+export function networkStep(address: string | undefined, answer: NetworkAnswer | null): StepState {
+  if (!address || answer?.address !== address || answer.network === undefined) return "unknown";
+  return answer.network === APP_NETWORK ? "done" : "pending";
+}
+
 export function WalletSetup({ className }: { className?: string }) {
   const [installed, setInstalled] = useState<StepState>("unknown");
   const [address, setAddress] = useState<string | undefined>();
-  const [network, setNetwork] = useState<StellarNetwork | null | undefined>();
+  const [network, setNetwork] = useState<NetworkAnswer | null>(null);
   const [funded, setFunded] = useState<{ address: string; exists: boolean } | null>(
     null,
   );
@@ -77,14 +85,9 @@ export function WalletSetup({ className }: { className?: string }) {
       if (active) setAddress(found);
     });
 
-    void walletNetwork().then((found) => {
-      if (active) setNetwork(found);
-    });
-
-    void onWalletState((nextAddress, nextNetwork) => {
+    void onWalletState((nextAddress) => {
       if (!active) return;
       setAddress(nextAddress);
-      setNetwork(nextNetwork);
       // A connected wallet is, self-evidently, an installed one — and it may
       // be one the pre-connect scan could not see.
       if (nextAddress) setInstalled("done");
@@ -99,8 +102,8 @@ export function WalletSetup({ className }: { className?: string }) {
     };
   }, []);
 
-  // Horizon's answer is stored with the address it was about. Someone switching
-  // account in their wallet must not keep the previous account's tick — the
+  // Both answers are stored with the address they were about. Someone switching
+  // account in their wallet must not keep the previous account's tick: the
   // pair goes stale together, and a mismatch reads as "not confirmed yet".
   useEffect(() => {
     if (!address) return;
@@ -108,6 +111,9 @@ export function WalletSetup({ className }: { className?: string }) {
     let active = true;
     void accountExists(address).then((exists) => {
       if (active && exists !== undefined) setFunded({ address, exists });
+    });
+    void walletNetwork().then((found) => {
+      if (active) setNetwork({ address, network: found });
     });
 
     return () => {
@@ -123,8 +129,7 @@ export function WalletSetup({ className }: { className?: string }) {
     });
   }, [address]);
 
-  const networkState: StepState =
-    network === undefined ? "unknown" : network === APP_NETWORK ? "done" : "pending";
+  const networkState = networkStep(address, network);
 
   const fundedState: StepState =
     address && funded?.address === address
@@ -132,8 +137,6 @@ export function WalletSetup({ className }: { className?: string }) {
         ? "done"
         : "pending"
       : "unknown";
-
-  const wrongNetwork = network !== undefined && network !== APP_NETWORK;
 
   return (
     <div className={cn("space-y-3", className)}>
@@ -180,8 +183,8 @@ export function WalletSetup({ className }: { className?: string }) {
             </p>
           }
         >
-          {wrongNetwork
-            ? `Your wallet is on ${network ? NETWORK_LABELS[network] : "another network"}. Nothing works until it is on ${NETWORK_LABELS[APP_NETWORK]}.`
+          {networkState === "pending"
+            ? `Your wallet is on ${network?.network ? NETWORK_LABELS[network.network] : "another network"}. Nothing works until it is on ${NETWORK_LABELS[APP_NETWORK]}.`
             : networkState === "done"
               ? `Your wallet is on ${NETWORK_LABELS[APP_NETWORK]}.`
               : "Wallets start on Mainnet."}
@@ -208,7 +211,7 @@ export function WalletSetup({ className }: { className?: string }) {
               "Send it some XLM before anchoring."
             )
           ) : (
-            "Connect first — this step then funds it for you."
+            "We help you fund it after you sign in."
           )}
         </Step>
       </ol>

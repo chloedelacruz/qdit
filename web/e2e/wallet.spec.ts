@@ -103,6 +103,7 @@ test.describe("wallet page", () => {
     await send.getByLabel("Amount (XLM)").fill("2");
     await send.getByLabel("Memo").fill("e2e wallet payment");
     await send.getByRole("button", { name: "Send XLM" }).click();
+    await send.getByRole("button", { name: "Send 2.00 XLM" }).click({ timeout: 30_000 });
 
     // The destination did not exist, so the app had to build a createAccount
     // rather than a payment, and says so.

@@ -30,7 +30,12 @@ insert into auth.users (
   raw_app_meta_data,
   raw_user_meta_data,
   created_at,
-  updated_at
+  updated_at,
+  -- Email sign-in fails with "Database error querying schema" when these are null.
+  confirmation_token,
+  recovery_token,
+  email_change_token_new,
+  email_change
 )
 values
   (
@@ -44,7 +49,8 @@ values
     '{"provider":"email","providers":["email"]}'::jsonb,
     '{"full_name":"Ada Builder"}'::jsonb,
     now(),
-    now()
+    now(),
+    '', '', '', ''
   ),
   (
     '00000000-0000-0000-0000-000000000000',
@@ -57,7 +63,8 @@ values
     '{"provider":"email","providers":["email"]}'::jsonb,
     '{"full_name":"Ben Reviewer"}'::jsonb,
     now(),
-    now()
+    now(),
+    '', '', '', ''
   ),
   (
     '00000000-0000-0000-0000-000000000000',
@@ -70,7 +77,8 @@ values
     '{"provider":"email","providers":["email"]}'::jsonb,
     '{"full_name":"Cleo Observer"}'::jsonb,
     now(),
-    now()
+    now(),
+    '', '', '', ''
   )
 on conflict (id) do nothing;
 

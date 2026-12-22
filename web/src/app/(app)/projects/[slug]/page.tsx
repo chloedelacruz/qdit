@@ -63,8 +63,21 @@ export default async function ProjectOverviewPage({
     listPlanDocs(project.id),
     getProjectRole(project.id),
     getCurrentUserId(),
-    project.chainRegistration?.version === 2 ? listProjectMembers(project.id) : [],
+    // For the v2 roster, and to name the owner an unregistered project waits for.
+    project.chainRegistration?.version === 1 ? [] : listProjectMembers(project.id),
   ]);
+
+  const registration = project.chainRegistration;
+  const isOwner = project.ownerId === userId;
+  const chainProps = {
+    projectId: project.id,
+    network: project.network,
+    registration,
+    isOwner,
+    ownerName: members.find((member) => member.id === project.ownerId)?.name,
+    teamApprovals: TEAM_APPROVALS,
+    teamBlocked: planDocs.length > 0 ? DOQTRI_NEEDS_V1 : undefined,
+  };
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -74,8 +87,12 @@ export default async function ProjectOverviewPage({
         description={project.description ?? undefined}
         meta={
           <>
-            <StatusBadge state={PROJECT_STATUS[project.status]} dot={false} />
-            <StatusBadge state={DEPLOYMENT_STATUS[project.deployment]} dot={false} />
+            {project.status !== "active" ? (
+              <StatusBadge state={PROJECT_STATUS[project.status]} dot={false} />
+            ) : null}
+            {project.deployment !== "not_started" ? (
+              <StatusBadge state={DEPLOYMENT_STATUS[project.deployment]} dot={false} />
+            ) : null}
           </>
         }
         actions={
@@ -130,26 +147,49 @@ export default async function ProjectOverviewPage({
                 </Button>
               ) : null}
             </span>
-            <Button asChild size="sm">
+            {/* One filled button: Register on chain has it until that is done. */}
+            <Button asChild size="sm" variant={ANCHORING && isOwner && !registration ? "outline" : "default"}>
               <Link href={`/projects/${slug}/board`}>
                 Open board
                 <ICON.next data-icon="inline-end" />
               </Link>
             </Button>
             {/* Editing and deleting the project itself live here rather than on
-                its row in the index — this page is the project. */}
+                its row in the index: this page is the project. */}
             <ProjectRowActions
               project={project}
               canAdminister={canAdminister(role)}
-              persistent
             />
           </>
         }
       />
 
+      {/* Unregistered, nothing here can be anchored, so this comes before the
+          work it blocks. Registered, it is reference and moves to the panel
+          below, taking the #chain anchor with it. */}
+      {ANCHORING && !registration ? (
+        <div id="chain" className="surface mb-6 scroll-mt-20 rounded-xl border border-border-strong px-3 py-2">
+          <ProjectChainRegistration {...chainProps} />
+        </div>
+      ) : null}
+
+      {/* Primary: what is still open on this project. */}
+      <Section
+        priority
+        icon={ICON.milestone}
+        title="Milestones"
+        count={milestones.total}
+        href={`/projects/${slug}/milestones`}
+        empty="No milestones yet."
+      >
+        {milestones.rows.map((milestone) => (
+          <MilestoneListRow key={milestone.id} milestone={milestone} />
+        ))}
+      </Section>
+
       {/* Two-up even on a phone: one tile per row spent a full screen on four
           numbers before the first milestone, and every value here is short. */}
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <StatTile
           label="Tasks"
           value={`${project.doneCount}/${project.taskCount}`}
@@ -169,74 +209,49 @@ export default async function ProjectOverviewPage({
         />
       </div>
 
-      {/* Reference material — looked up, not scanned. Sunken so it stays
-          available without competing (spec §Visual Priority). */}
-      {project.contractId ? (
-        <div className="well mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border px-3 py-2">
-          <span className="text-xs font-medium text-muted-foreground">Contract</span>
-          <HashLink
-            value={project.contractId}
-            kind="contract"
-            network={project.network}
-            lead={8}
-            tail={8}
-          />
-        </div>
-      ) : null}
-
-      {/* On-chain registration. Sunken like the contract row above it: this is
-          a fact you look up, not one you scan for — except once, when the owner
-          has to act on it. */}
-      {ANCHORING ? (
-        <div id="chain" className="well mt-2 scroll-mt-20 rounded-xl border border-border px-3 py-2">
-          <ProjectChainRegistration
-            projectId={project.id}
-            network={project.network}
-            registration={project.chainRegistration}
-            isOwner={project.ownerId === userId}
-            teamApprovals={TEAM_APPROVALS}
-            teamBlocked={planDocs.length > 0 ? DOQTRI_NEEDS_V1 : undefined}
-          />
-          {project.chainRegistration?.version === 2 ? (
-            <div className="mt-2 border-t border-border pt-2">
-              {/* Streamed: it waits on the chain, and the page shouldn't. */}
-              <Suspense fallback={<Skeleton className="h-5 w-56" />}>
-                <ChainRoster
-                  target={{ id: project.id, ...project.chainRegistration }}
-                  ownerId={project.ownerId}
-                  members={members}
-                  userId={userId}
-                />
-              </Suspense>
+      {/* Reference: looked up, not scanned, so it sits below the work. */}
+      <Section className="mt-6" icon={ICON.anchor} title="On chain" empty="Nothing on chain yet.">
+        <div className="divide-y divide-border">
+          {project.contractId ? (
+            <div className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <span className="text-xs font-medium text-muted-foreground">Contract</span>
+              <HashLink
+                value={project.contractId}
+                kind="contract"
+                network={project.network}
+                lead={8}
+                tail={8}
+              />
             </div>
           ) : null}
+
+          {ANCHORING && registration ? (
+            <div id="chain" className="scroll-mt-20 px-3 py-2">
+              <ProjectChainRegistration {...chainProps} />
+              {registration.version === 2 ? (
+                <div className="mt-2 border-t border-border pt-2">
+                  {/* Streamed: it waits on the chain, and the page shouldn't. */}
+                  <Suspense fallback={<Skeleton className="h-5 w-56" />}>
+                    <ChainRoster
+                      target={{ id: project.id, ...registration }}
+                      ownerId={project.ownerId}
+                      members={members}
+                      userId={userId}
+                    />
+                  </Suspense>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div id="publishing" className="scroll-mt-20 px-3 py-2">
+            <ProjectPublishing
+              projectId={project.id}
+              publicProofs={project.publicProofs}
+              canEdit={canAdminister(role)}
+            />
+          </div>
         </div>
-      ) : null}
-
-      {/* Publishing. Sunken with the other reference rows, and directly under
-          the registration it depends on: a public proof page is only worth
-          anything once something has been anchored. */}
-      <div id="publishing" className="well mt-2 scroll-mt-20 rounded-xl border border-border px-3 py-2">
-        <ProjectPublishing
-          projectId={project.id}
-          publicProofs={project.publicProofs}
-          canEdit={canAdminister(role)}
-        />
-      </div>
-
-      {/* Primary: what is still open on this project. */}
-      <Section
-        priority
-        className="mt-6"
-        icon={ICON.milestone}
-        title="Milestones"
-        count={milestones.total}
-        href={`/projects/${slug}/milestones`}
-        empty="No milestones yet."
-      >
-        {milestones.rows.map((milestone) => (
-          <MilestoneListRow key={milestone.id} milestone={milestone} />
-        ))}
       </Section>
 
       {/* The doqtri plans this project's linked milestones come from (D-09).
@@ -249,7 +264,7 @@ export default async function ProjectOverviewPage({
         title="Plan docs"
         count={planDocs.length}
         empty={
-          project.chainRegistration?.version === 2
+          registration?.version === 2
             ? "No doqtri plans linked. doqtri can't read a project with team approvals on chain yet."
             : "No doqtri plans linked yet. Link one from its doc in doqtri."
         }

@@ -30,7 +30,7 @@ import { inviteStatus, type ProjectInvite } from "@/lib/invites/view";
 import { isMilestoneAnchorStale } from "@/lib/milestone-hash";
 import { docUrlHost } from "@/lib/plan-docs";
 import { readPublicNodeId } from "@/lib/public-node";
-import type { StellarNetwork } from "@/lib/stellar";
+import { isContractId, type StellarNetwork } from "@/lib/stellar";
 import { createClient } from "@/lib/supabase/server";
 import { getUser } from "@/lib/supabase/server";
 
@@ -51,7 +51,7 @@ export type Page<T> = {
  * so the wrong default did not just mislabel, it refused the registration with a
  * message naming the same network twice.
  */
-const APP_NETWORK: StellarNetwork =
+export const APP_NETWORK: StellarNetwork =
   process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet" ? "mainnet" : "testnet";
 
 /** PostgREST returns `{ count: n }[]` for an aggregated embed. */
@@ -542,7 +542,15 @@ export async function listProjects(filters: Filters): Promise<Page<ProjectRow>> 
     .eq("done.status", "done")
     .in("open_milestones.status", ["proposed", "submitted"]);
 
-  if (filters.q) query = query.or(`name.ilike.${likeTerm(filters.q)},description.ilike.${likeTerm(filters.q)}`);
+  if (isContractId(filters.q)) {
+    const { data: deployed } = await supabase
+      .from("deployments")
+      .select("project_id")
+      .eq("contract_id", filters.q.trim());
+    query = query.in("id", [...new Set((deployed ?? []).map((row) => row.project_id))]);
+  } else if (filters.q) {
+    query = query.or(`name.ilike.${likeTerm(filters.q)},description.ilike.${likeTerm(filters.q)}`);
+  }
   query = applyIn(query, "status", filters.status);
 
   const sorted =
@@ -550,19 +558,26 @@ export async function listProjects(filters: Filters): Promise<Page<ProjectRow>> 
       ? query.order("name")
       : query.order("updated_at", { ascending: false });
 
-  const { data, count } = await sorted.limit(filters.limit);
+  // Network and progress are both derived from embedded rows, so SQL cannot
+  // filter or order by them. Either one needs every row before the limit, or
+  // the page and its count describe only the first few projects.
+  const derived = filters.network.length > 0 || filters.sort === "progress";
+  const { data, count } = await (derived ? sorted : sorted.limit(filters.limit));
   const rows = ((data ?? []) as unknown as ProjectRecord[]).map(toProject);
+  if (!derived) return { rows, total: total ?? 0, matched: count ?? rows.length };
 
-  // Progress is derived from embedded counts, so it cannot be ordered in SQL.
   if (filters.sort === "progress") rows.sort((a, b) => b.progress - a.progress);
 
-  // Network lives on deployments, so it is filtered after the fact.
   const filtered =
     filters.network.length > 0
       ? rows.filter((row) => filters.network.includes(row.network))
       : rows;
 
-  return { rows: filtered, total: total ?? 0, matched: count ?? filtered.length };
+  return {
+    rows: filtered.slice(0, filters.limit),
+    total: total ?? 0,
+    matched: filtered.length,
+  };
 }
 
 export async function getProject(slug: string): Promise<ProjectRow | null> {
@@ -736,6 +751,29 @@ export async function listTasks(
     total,
     matched: count ?? 0,
   };
+}
+
+/**
+ * One task of a project, for a `?task=` link to a card the board has not
+ * loaded. `null` is "no such task, or not yours".
+ */
+export async function getTask(projectId: string, taskId: string): Promise<TaskRow | null> {
+  const supabase = await createClient();
+  const [{ data, error }, members] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select(TASK_SELECT)
+      .eq("id", taskId)
+      .eq("project_id", projectId)
+      .maybeSingle(),
+    memberMap(),
+  ]);
+
+  // A malformed id is "no such task" too. Anything else is an outage, and must
+  // not be reported as a deleted task.
+  if (error && error.code !== "22P02") throw new Error(error.message);
+
+  return data ? toTask(data as unknown as TaskRecord, members) : null;
 }
 
 export type BoardColumn = { status: TaskStatus; rows: TaskRow[]; matched: number };
@@ -1245,6 +1283,30 @@ export async function listMemberOptionsByProject(): Promise<
   return byProject;
 }
 
+export type TaskProject = {
+  id: string;
+  name: string;
+  milestones: { id: string; title: string }[];
+  members: { id: string; name: string }[];
+};
+
+/** The projects the caller can create a task in, with what its form offers. */
+export function taskProjects(
+  projects: { id: string; name: string }[],
+  roles: Map<string, MemberRole>,
+  milestones: Map<string, { id: string; title: string }[]>,
+  members: Map<string, { id: string; name: string }[]>,
+): TaskProject[] {
+  return projects
+    .filter((project) => canContribute(roles.get(project.id) ?? null))
+    .map(({ id, name }) => ({
+      id,
+      name,
+      milestones: milestones.get(id) ?? [],
+      members: members.get(id) ?? [],
+    }));
+}
+
 // ---------------------------------------------------------------------------
 // Plan docs (doqtri)
 // ---------------------------------------------------------------------------
@@ -1472,9 +1534,6 @@ export async function listDeployments(
 
   let query = supabase.from("deployments").select(DEPLOYMENT_SELECT);
   if (scope.projectId) query = query.eq("project_id", scope.projectId);
-  query = applyIn(query, "status", filters.status);
-  query = applyIn(query, "network", filters.network);
-  query = applyIn(query, "project_id", filters.project);
 
   const { data } = await query.order("deployed_at", {
     ascending: false,
@@ -1510,13 +1569,19 @@ export async function listDeployments(
   // shows its full append-only history.
   const scoped = scope.projectId ? all : all.filter((row) => row.isCurrent);
 
-  const matched = filters.q
-    ? scoped.filter((row) =>
-        [row.projectName, row.releaseNotes, row.contractId, row.txHash].some((value) =>
-          value?.toLowerCase().includes(filters.q.toLowerCase()),
-        ),
-      )
-    : scoped;
+  // Filtered here rather than in SQL, so `total` still counts what a filter
+  // hid and "current" still means the project's newest deployment.
+  const allows = (facet: string[], value: string | null) =>
+    facet.length === 0 || (value !== null && facet.includes(value));
+  const matched = scoped.filter(
+    (row) =>
+      allows(filters.status, row.status) &&
+      allows(filters.network, row.network) &&
+      allows(filters.project, row.projectId) &&
+      [row.projectName, row.releaseNotes, row.contractId, row.txHash].some((value) =>
+        value?.toLowerCase().includes(filters.q.toLowerCase()),
+      ),
+  );
 
   return {
     rows: matched.slice(0, filters.limit),
@@ -1536,6 +1601,8 @@ export type IdentifierHit = {
   projectSlug: string;
   network: StellarNetwork;
   context: string;
+  /** The project list that holds the record. */
+  href: string;
 };
 
 export async function resolveIdentifier(value: string): Promise<IdentifierHit[]> {
@@ -1571,6 +1638,7 @@ export async function resolveIdentifier(value: string): Promise<IdentifierHit[]>
       projectSlug: proof.projectSlug,
       network: proof.network,
       context: proof.milestoneTitle ? `Proof · ${proof.milestoneTitle}` : "Proof record",
+      href: `/projects/${proof.projectSlug}/proofs`,
     });
   }
 
@@ -1583,6 +1651,7 @@ export async function resolveIdentifier(value: string): Promise<IdentifierHit[]>
       projectSlug: row.projects.slug,
       network: row.network ?? APP_NETWORK,
       context: "Deployment record",
+      href: `/projects/${row.projects.slug}/deployments`,
     });
   }
 

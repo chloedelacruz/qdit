@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Field, FieldRow, FormDialog } from "@/components/form-dialog";
-import { Hint } from "@/components/hint";
+import { DisabledReason } from "@/components/hint";
 import { RowActions } from "@/components/row-actions";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -66,14 +66,12 @@ export function ManageHackathons({
         {isOperator ? (
           <CreateHackathonDialog />
         ) : (
-          <Hint label="Only qdit operators can create hackathons.">
-            <span>
-              <Button size="sm" disabled>
-                <ICON.add data-icon="inline-start" />
-                New hackathon
-              </Button>
-            </span>
-          </Hint>
+          <DisabledReason reason="Only qdit operators can create hackathons.">
+            <Button size="sm" disabled>
+              <ICON.add data-icon="inline-start" />
+              New hackathon
+            </Button>
+          </DisabledReason>
         )}
       </div>
 
@@ -87,9 +85,9 @@ export function ManageHackathons({
             <TableHeader>
               <TableRow>
                 <TableHead>Hackathon</TableHead>
-                <TableHead>Window (Manila)</TableHead>
+                <TableHead className="max-sm:hidden">Window (Manila)</TableHead>
                 <TableHead>State</TableHead>
-                <TableHead className="text-right">Entries</TableHead>
+                <TableHead className="text-right max-sm:hidden">Entries</TableHead>
                 <TableHead className="w-0">
                   <span className="sr-only">Actions</span>
                 </TableHead>
@@ -121,7 +119,7 @@ function HackathonRow({ h, isOperator, nowMs }: { h: ManagedHackathon; isOperato
 
   return (
     <TableRow>
-      <TableCell className="min-w-56">
+      <TableCell className="whitespace-normal sm:min-w-56">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/hackathons/${h.slug}`}
@@ -131,15 +129,21 @@ function HackathonRow({ h, isOperator, nowMs }: { h: ManagedHackathon; isOperato
           </Link>
           {h.hidden ? <StatusBadge dot={false} state={{ label: "Hidden", tone: "neutral" }} /> : null}
         </div>
-        <p className="font-mono text-xs text-muted-foreground">/{h.slug}</p>
+        <p className="font-mono text-xs break-all text-muted-foreground">/{h.slug}</p>
+        {/* On a phone the two columns below are gone, so State and the actions
+            stay on screen. */}
+        <p className="mt-1 text-xs text-muted-foreground sm:hidden">
+          {formatManila(h.opensAt)} – {formatManila(h.closesAt)}, {h.entries}{" "}
+          {h.entries === 1 ? "entry" : "entries"}
+        </p>
       </TableCell>
-      <TableCell className="text-sm whitespace-nowrap">
+      <TableCell className="text-sm whitespace-nowrap max-sm:hidden">
         {formatManila(h.opensAt)} – {formatManila(h.closesAt)}
       </TableCell>
       <TableCell>
         <StatusBadge state={stateBadge(state)} />
       </TableCell>
-      <TableCell className="text-right tabular-nums">
+      <TableCell className="text-right tabular-nums max-sm:hidden">
         {h.entries}
         {h.snapshots > 0 ? (
           <span className="block text-xs text-muted-foreground">
@@ -150,11 +154,17 @@ function HackathonRow({ h, isOperator, nowMs }: { h: ManagedHackathon; isOperato
       <TableCell>
         <div className="flex items-center justify-end gap-1">
           <Button size="sm" variant="ghost" disabled={pending} onClick={toggleHidden}>
+            {pending ? (
+              <ICON.spinner className="animate-spin" data-icon="inline-start" />
+            ) : h.hidden ? (
+              <ICON.public data-icon="inline-start" />
+            ) : (
+              <ICON.private data-icon="inline-start" />
+            )}
             {h.hidden ? "Unhide" : "Hide"}
           </Button>
           <RowActions
             label="hackathon"
-            persistent
             renderEdit={({ open, onOpenChange }) => (
               <EditHackathonDialog hackathon={h} open={open} onOpenChange={onOpenChange} />
             )}

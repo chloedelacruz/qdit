@@ -3,7 +3,7 @@
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 
-import { DisabledReason, InfoBubble } from "@/components/hint";
+import { InfoBubble } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { ICON } from "@/lib/icons";
 import { setProjectPublicProofs } from "@/lib/actions";
@@ -16,9 +16,8 @@ import { setProjectPublicProofs } from "@/lib/actions";
  * is the important part. Somebody flipping this is publishing, and they should
  * read what that means at the moment they do it rather than find out later.
  *
- * Admin-gated by RLS rather than by hiding the button: `projects: update as
- * admin` is what actually decides, and a member who tries gets the policy's
- * refusal rather than a control that silently does nothing.
+ * Everyone sees the state; only an admin sees the button. RLS (`projects:
+ * update as admin`) is what actually decides.
  */
 export function ProjectPublishing({
   projectId,
@@ -41,7 +40,7 @@ export function ProjectPublishing({
 
       if (result.error) toast.error(result.error);
       // The explainer is behind the ⓘ now, so the moment of publishing says
-      // what was published — the sentence that matters, when it matters.
+      // what was published.
       else if (next)
         toast.success("Proofs are now public", {
           description:
@@ -52,11 +51,7 @@ export function ProjectPublishing({
   }
 
   const State = optimistic ? ICON.public : ICON.private;
-  const button = (
-    <Button variant="outline" size="sm" onClick={toggle} disabled={pending || !canEdit}>
-      {optimistic ? "Make private" : "Publish proofs"}
-    </Button>
-  );
+  const Next = optimistic ? ICON.private : ICON.public;
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -71,7 +66,7 @@ export function ProjectPublishing({
       <InfoBubble label="public proofs">
         {optimistic ? (
           <p>
-            Anyone with a milestone link can open its proof — title, status,
+            Anyone with a milestone link can open its proof: title, status,
             hashes and decisions. Tasks, descriptions and member names are never
             included.
           </p>
@@ -83,13 +78,12 @@ export function ProjectPublishing({
         )}
       </InfoBubble>
 
-      <span className="ml-auto">
-        {canEdit ? (
-          button
-        ) : (
-          <DisabledReason reason="Only a project admin can change this.">{button}</DisabledReason>
-        )}
-      </span>
+      {canEdit ? (
+        <Button variant="outline" size="sm" className="ml-auto" onClick={toggle} disabled={pending}>
+          {pending ? <ICON.spinner className="animate-spin" aria-hidden /> : <Next aria-hidden />}
+          {optimistic ? "Make private" : "Publish proofs"}
+        </Button>
+      ) : null}
     </div>
   );
 }

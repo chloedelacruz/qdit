@@ -20,10 +20,9 @@ import { ICON } from "@/lib/icons";
 /**
  * Moves a task between columns.
  *
- * Deliberately the same `StatusBadge` the board already renders — at rest the
- * board looks exactly as it did, and the control only announces itself on hover
- * and focus. A separate "edit" affordance on every card would be noise on a
- * surface whose job is scanning.
+ * `badge` shows the status and doubles as the control, for rows and the task
+ * panel. `icon` is for a board card, whose column already says the status: a
+ * small Move button with the same name and the same menu.
  *
  * The update is optimistic because it is a single enum write that essentially
  * never fails; on failure the badge snaps back and a toast explains why, which
@@ -32,10 +31,12 @@ import { ICON } from "@/lib/icons";
 export function TaskStatusMenu({
   taskId,
   status,
+  variant = "badge",
   className,
 }: {
   taskId: string;
   status: TaskStatus;
+  variant?: "badge" | "icon";
   className?: string;
 }) {
   const [pending, startTransition] = useTransition();
@@ -60,15 +61,21 @@ export function TaskStatusMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Status: ${TASK_STATUS[optimistic].label}. Change status.`}
+        title={variant === "icon" ? "Move" : undefined}
         className={cn(
           "focus-ring transition-qdit rounded-md",
-          // Only hints at being interactive on hover — see note above.
-          "hover:brightness-95 dark:hover:brightness-110",
+          variant === "icon"
+            ? "grid size-6 place-items-center text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-11"
+            : "hover:brightness-95 dark:hover:brightness-110",
           pending && "opacity-60",
           className,
         )}
       >
-        <StatusBadge state={TASK_STATUS[optimistic]} dot={false} />
+        {variant === "icon" ? (
+          <ICON.board aria-hidden className="size-4" />
+        ) : (
+          <StatusBadge state={TASK_STATUS[optimistic]} dot={false} />
+        )}
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="start" className="min-w-40">

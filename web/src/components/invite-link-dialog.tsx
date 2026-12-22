@@ -103,6 +103,7 @@ export function InviteLinkDialog({
 
           <DialogFooter>
             <Button type="button" onClick={onClose}>
+              <ICON.selected data-icon="inline-start" />
               Done
             </Button>
           </DialogFooter>

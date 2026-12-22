@@ -58,6 +58,8 @@ test("an invite brings in somebody who had no account", async ({ browser }) => {
   await invite("new.person@example.com", "Viewer");
   await expect(owner.getByRole("dialog")).toContainText("That address has an open invite");
   await owner.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  // The address is still typed in, so closing asks first.
+  await owner.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 
   // Straight away, sending again is refused rather than emailing twice.
   await row("new.person@example.com").getByRole("button", { name: /^Send the invite/ }).click();

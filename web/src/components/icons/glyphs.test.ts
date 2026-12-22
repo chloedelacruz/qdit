@@ -72,10 +72,10 @@ describe("qdit glyphs", () => {
     expect(tag).toContain('role="img"');
   });
 
-  it.each(glyphEntries)("%s is a round-capped 2px stroke by default", (_name, Icon) => {
+  it.each(glyphEntries)("%s is a round-capped 1.5px stroke by default", (_name, Icon) => {
     const tag = svgTag(render(Icon));
 
-    expect(tag).toContain('stroke-width="2"');
+    expect(tag).toContain('stroke-width="1.5"');
     expect(tag).toContain('stroke-linecap="round"');
     expect(tag).toContain('stroke-linejoin="round"');
     expect(tag).toContain('fill="none"');

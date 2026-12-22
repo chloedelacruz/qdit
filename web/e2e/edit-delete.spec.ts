@@ -150,6 +150,9 @@ test.describe("milestone approval follows the contract's state machine", () => {
     await page.getByLabel("Title").fill(title);
     await page.getByRole("button", { name: "Create milestone" }).click();
     await expect(page.getByRole("dialog")).toBeHidden({ timeout: 20_000 });
+    // The app opens the new milestone; these tests are about its row in the list.
+    await page.waitForURL(/\/milestones\/[0-9a-f-]{36}$/);
+    await page.goto(`/projects/${PROJECT.slug}/milestones`);
 
     const row = page.locator('[data-slot="list-row"]').filter({ hasText: title });
     await row.getByRole("button", { name: /^Status: Proposed/ }).click();
@@ -174,6 +177,9 @@ test.describe("milestone approval follows the contract's state machine", () => {
     await page.getByLabel("Title").fill(title);
     await page.getByRole("button", { name: "Create milestone" }).click();
     await expect(page.getByRole("dialog")).toBeHidden({ timeout: 20_000 });
+    // The app opens the new milestone; these tests are about its row in the list.
+    await page.waitForURL(/\/milestones\/[0-9a-f-]{36}$/);
+    await page.goto(`/projects/${PROJECT.slug}/milestones`);
 
     await openRowMenu(page, title, "milestone");
     await page.getByRole("menuitem", { name: "Edit" }).click();
@@ -204,7 +210,7 @@ test.describe("recording a deployment", () => {
     await expect(page.getByText(notes)).toBeVisible();
 
     // Newest row is the current state, so the header badge follows it.
-    await expect(page.getByText("Ready for Mainnet").first()).toBeVisible();
+    await expect(page.locator('[data-slot="deploy-stage"][aria-current="step"]')).toContainText("Ready for Mainnet");
   });
 
   test("a status past Not Started requires a network", async ({ page }) => {
@@ -302,6 +308,7 @@ test.describe("adding a member", () => {
       await page.getByRole("button", { name: "Create without registering" }).click();
     }
     await expect(page.getByRole("dialog")).toBeHidden({ timeout: 20_000 });
+    await page.waitForURL(new RegExp(`/projects/${slugFor(name)}$`));
   }
 
   test("adds someone RLS hides from the picker entirely", async ({ page }) => {

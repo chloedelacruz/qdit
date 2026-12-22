@@ -2,19 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { DueDate } from "@/components/due-date";
 import { FromDoqtriBadge } from "@/components/doqtri-doc-card";
 import { MilestoneRowActions, TaskRowActions, ProofRowActions } from "@/components/entity-row-actions";
 import { CreateProofDialog } from "@/components/entity-dialogs";
 import { ChainApprovals } from "@/components/chain-approvals";
 import { AnchorBadge } from "@/components/milestone-anchor";
-import { MilestoneStatusMenu } from "@/components/milestone-status-menu";
 import { MilestoneTimeline } from "@/components/milestone-timeline";
+import { ChainDecisionButtons, NextStepStrip } from "@/components/next-step";
 import { PageHeader } from "@/components/page-header";
 import { ProofListRow, TaskListRow } from "@/components/rows";
 import { Section } from "@/components/section";
 import { ShareLinkField } from "@/components/share-link";
+import { StatusBadge } from "@/components/status-badge";
 import { DisabledReason, Hint, InfoBubble } from "@/components/hint";
 import { Button } from "@/components/ui/button";
+import { nextStep, v2Facts, type StepFacts } from "@/lib/anchor-state";
+import { MILESTONE_STATUS } from "@/lib/constants";
 import { milestoneDocCard } from "@/lib/doqtri-doc-card";
 import { EMPTY_FILTERS } from "@/lib/filters";
 import { ICON } from "@/lib/icons";
@@ -63,9 +67,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
  * is now on this page, and this page is one click from any milestone row —
  * the dashboard, the overview, both milestone lists and a notification.
  *
- * Order follows the question a reader brings: where is it (status, progress,
- * chain), can I show it to someone (public link, certificate), what is in it
- * (tasks, proof), and how did it get here (history).
+ * Order follows the question a reader brings: what happens next, where is it
+ * (status, progress, chain), can I show it to someone (public link,
+ * certificate), what is in it (tasks, proof), and how did it get here
+ * (history).
  */
 export default async function MilestonePage({ params }: { params: Params }) {
   const { slug, milestoneId } = await params;
@@ -107,8 +112,24 @@ export default async function MilestonePage({ params }: { params: Params }) {
   const walletNames = new Map(
     members.flatMap((member) => (member.walletAddress ? [[member.walletAddress, member.name] as const] : [])),
   );
+  const ownWallet = members.find((member) => member.id === userId)?.walletAddress ?? null;
   // "Your turn" only for someone the anchor menu is open to.
-  const viewerWallet = canEdit ? (members.find((member) => member.id === userId)?.walletAddress ?? null) : null;
+  const viewerWallet = canEdit ? ownWallet : null;
+
+  const facts: StepFacts = {
+    anchoring: ANCHORING,
+    registered,
+    canEdit,
+    isOwner,
+    ownerName: members.find((member) => member.id === project.ownerId)?.name ?? "the project owner",
+    status: milestone.status,
+    anchor: milestone.anchor,
+    stale: milestone.anchorStale,
+    v2: approvals ? v2Facts(approvals, milestone.submittedHash, walletNames, ownWallet) : null,
+  };
+  // Only what the dialog needs: this crosses to the browser.
+  const { id, title, submittedHash, network, chainVersion, chainContractId } = milestone;
+  const target = { id, title, submittedHash, network, chainVersion, chainContractId };
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -121,12 +142,7 @@ export default async function MilestonePage({ params }: { params: Params }) {
         title={milestone.title}
         meta={
           <>
-            <MilestoneStatusMenu
-              milestoneId={milestone.id}
-              status={milestone.status}
-              isOwner={isOwner}
-              canEdit={canEdit}
-            />
+            <StatusBadge state={MILESTONE_STATUS[milestone.status]} dot={false} />
             {milestone.link ? (
               <FromDoqtriBadge
                 card={milestoneDocCard(
@@ -151,7 +167,6 @@ export default async function MilestonePage({ params }: { params: Params }) {
             canEdit={canEdit}
             anchoring={ANCHORING}
             isOwner={isOwner}
-            persistent
           />
         }
       />
@@ -163,6 +178,8 @@ export default async function MilestonePage({ params }: { params: Params }) {
           {milestone.description}
         </p>
       ) : null}
+
+      <NextStepStrip facts={facts} milestone={target} projectSlug={slug} viewerWallet={viewerWallet} />
 
       {/* The facts, as a definition list: label, value, and the one action
           each fact implies. Two columns on a desktop, one on a phone.
@@ -190,7 +207,11 @@ export default async function MilestonePage({ params }: { params: Params }) {
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">{pct}%</span>
             {milestone.dueDate ? (
-              <span className="text-xs text-muted-foreground tabular-nums">Due {milestone.dueDate}</span>
+              <DueDate
+                date={milestone.dueDate}
+                done={milestone.status === "approved"}
+                className="text-xs text-muted-foreground tabular-nums"
+              />
             ) : null}
           </Fact>
 
@@ -199,7 +220,7 @@ export default async function MilestonePage({ params }: { params: Params }) {
           {ANCHORING ? (
           <Fact icon={ICON.anchor} label="On chain">
             {milestone.anchor ? (
-              <AnchorBadge anchor={milestone.anchor} stale={milestone.anchorStale} />
+              <AnchorBadge anchor={milestone.anchor} stale={milestone.anchorStale} detailed />
             ) : registered ? (
               <span className="text-muted-foreground">Not anchored</span>
             ) : (
@@ -245,9 +266,13 @@ export default async function MilestonePage({ params }: { params: Params }) {
         <ChainApprovals
           approvals={approvals}
           submittedHash={milestone.submittedHash}
+          stale={milestone.anchorStale}
           network={milestone.network}
           names={walletNames}
           viewer={viewerWallet}
+          actions={
+            nextStep(facts).primary === "approve_chain" ? null : <ChainDecisionButtons milestone={target} />
+          }
         />
       ) : null}
 
@@ -266,6 +291,7 @@ export default async function MilestonePage({ params }: { params: Params }) {
           <TaskListRow
             key={task.id}
             task={task}
+            canEdit={canEdit}
             actions={
               <TaskRowActions
                 task={task}

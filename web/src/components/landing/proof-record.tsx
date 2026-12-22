@@ -7,7 +7,8 @@ import { TONE_BADGE, TONE_DOT } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 /**
- * The hero's one object: a milestone record, whole.
+ * The hero's one object: a milestone record, whole. Labelled an example, and
+ * without copy or open icons, because nothing on it can be clicked.
  *
  * This is the entire argument for the product in a single card — the claim,
  * and underneath it the five values that let a stranger check the claim. It is
@@ -21,9 +22,9 @@ import { cn } from "@/lib/utils";
 
 /** Fields in the order the app's proof detail lists them. */
 const FIELDS = [
-  { label: "Proof digest", value: "9a2a1cbb…5f960", action: "copy" },
-  { label: "Transaction", value: "8b304006…c22e52a7", action: "open" },
-  { label: "Signer", value: "GCLUTB…TKQZZI", action: "copy" },
+  { label: "Proof digest", value: "9a2a1cbb…5f960" },
+  { label: "Transaction", value: "8b304006…c22e52a7" },
+  { label: "Signer", value: "GCLUTB…TKQZZI" },
   { label: "Network", value: "Testnet" },
   { label: "Ledger", value: "4,079,271" },
 ] as const;
@@ -49,7 +50,7 @@ export function ProofRecord({ className }: { className?: string }) {
           <ICON.milestone className="mt-0.5 size-4 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium tracking-[0.1em] text-muted-foreground uppercase">
-              Milestone
+              Example milestone
             </p>
             <p className="mt-1 truncate text-base font-semibold">Contract scaffold + tests</p>
           </div>
@@ -65,29 +66,19 @@ export function ProofRecord({ className }: { className?: string }) {
         </div>
 
         <dl className="divide-y divide-border">
-          {FIELDS.map(({ label, value, ...rest }) => {
-            const action = "action" in rest ? rest.action : undefined;
-
-            return (
-              <div key={label} className="flex items-center gap-4 px-4 py-2.5">
-                <dt className="w-24 shrink-0 text-xs text-muted-foreground">{label}</dt>
-                <dd className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-                  <span
-                    data-slot={label === "Network" || label === "Ledger" ? undefined : "hash"}
-                    className="truncate-hash text-xs"
-                  >
-                    {value}
-                  </span>
-                  {action === "copy" ? (
-                    <ICON.copy className="size-3 shrink-0 text-muted-foreground/60" />
-                  ) : null}
-                  {action === "open" ? (
-                    <ICON.external className="size-3 shrink-0 text-muted-foreground/60" />
-                  ) : null}
-                </dd>
-              </div>
-            );
-          })}
+          {FIELDS.map(({ label, value }) => (
+            <div key={label} className="flex items-center gap-4 px-4 py-2.5">
+              <dt className="w-24 shrink-0 text-xs text-muted-foreground">{label}</dt>
+              <dd className="flex min-w-0 flex-1 items-center justify-end">
+                <span
+                  data-slot={label === "Network" || label === "Ledger" ? undefined : "hash"}
+                  className="truncate-hash text-xs"
+                >
+                  {value}
+                </span>
+              </dd>
+            </div>
+          ))}
         </dl>
 
         {/* The verification. Both states occupy the same box so nothing reflows

@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import {
   EditMemberRoleDialog,
   EditMilestoneDialog,
@@ -12,6 +14,7 @@ import { nextAnchorActions } from "@/lib/anchor-state";
 import { ShareLinkButton } from "@/components/share-link";
 import type { AnchorAction } from "@/lib/chain/actions";
 import { RowActions } from "@/components/row-actions";
+import { ICON, type IconComponent } from "@/lib/icons";
 import {
   deleteDeployment,
   deleteMilestone,
@@ -49,21 +52,17 @@ export function TaskRowActions({
   milestones,
   members,
   canEdit,
-  persistent = false,
 }: {
   task: TaskRow;
   milestones: Options;
   members: { id: string; name: string }[];
   canEdit: boolean;
-  /** For the detail panel, which has no row to hover. */
-  persistent?: boolean;
 }) {
   return (
     <RowActions
       label="task"
       canEdit={canEdit}
       canDelete={canEdit}
-      persistent={persistent}
       deleteTitle="Delete this task?"
       deleteDescription={`"${task.title}" will be removed. This cannot be undone.`}
       onDelete={deleteTask.bind(null, task.id)}
@@ -102,15 +101,16 @@ export function MilestoneRowActions({
   canEdit,
   anchoring = false,
   isOwner = false,
-  persistent = false,
 }: {
   milestone: MilestoneRow;
   canEdit: boolean;
   anchoring?: boolean;
   isOwner?: boolean;
-  /** For the milestone's own page header, which has no row to hover. */
-  persistent?: boolean;
 }) {
+  // Deleted from its own page, that page is gone too: go to the list instead.
+  const onOwnPage =
+    usePathname() === `/projects/${milestone.projectSlug}/milestones/${milestone.id}`;
+
   /*
     History, the certificate and the public link live on the milestone's own
     page now (QDIT-34), one click from any row — not in dialogs behind this
@@ -142,19 +142,27 @@ export function MilestoneRowActions({
   const anchorItems: {
     key: AnchorAction;
     label: string;
+    icon: IconComponent;
     disabled?: typeof unregistered;
   }[] =
     anchoring && canEdit && next.submit
       ? [
-          { key: "submit", label: "Anchor proof on chain", disabled: unregistered },
+          { key: "submit", label: "Anchor proof on chain", icon: ICON.anchor, disabled: unregistered },
           ...(next.decide
             ? [
-                { key: "approve" as const, label: "Approve on chain" },
-                { key: "reject" as const, label: "Reject on chain" },
+                { key: "approve" as const, label: "Approve on chain", icon: ICON.selected },
+                { key: "reject" as const, label: "Reject on chain", icon: ICON.close },
               ]
             : []),
         ]
       : [];
+
+  // Anchors and reviews cascade with the milestone, so say so before it goes.
+  const recordsLost = milestone.anchor
+    ? " Its approval history and on-chain records in qdit are deleted too. The transactions stay on the ledger."
+    : milestone.reviews.length > 0
+      ? " Its approval history is deleted too."
+      : "";
 
   return (
     <span className="flex items-center gap-0.5">
@@ -172,13 +180,17 @@ export function MilestoneRowActions({
         canEdit={canEdit}
         canDelete={canEdit}
         deleteTitle="Delete this milestone?"
-        deleteDescription={`"${milestone.title}" will be removed. Its tasks stay, without a milestone.`}
-        onDelete={deleteMilestone.bind(null, milestone.id)}
-        persistent={persistent}
-        extraItems={[
+        deleteDescription={`"${milestone.title}" will be removed. Its tasks stay, without a milestone.${recordsLost}`}
+        onDelete={deleteMilestone.bind(
+          null,
+          milestone.id,
+          onOwnPage ? milestone.projectSlug : undefined,
+        )}
+          extraItems={[
           ...anchorItems.map((item) => ({
             key: item.key,
             label: item.label,
+            icon: item.icon,
             disabled: item.disabled,
             render: (props: { open: boolean; onOpenChange: (open: boolean) => void }) => (
               <MilestoneAnchorDialog
@@ -187,6 +199,7 @@ export function MilestoneRowActions({
                 action={item.key}
                 reviewedHash={milestone.submittedHash}
                 network={milestone.network}
+          chainVersion={milestone.chainVersion}
                 registered={Boolean(milestone.chainContractId)}
                 {...props}
               />
@@ -252,21 +265,21 @@ export function ProofRowActions({
 export function ProjectRowActions({
   project,
   canAdminister,
-  persistent = false,
 }: {
   project: ProjectRow;
   canAdminister: boolean;
-  persistent?: boolean;
 }) {
+  // Deleted from its own page, that page is gone too: go to the list instead.
+  const onOwnPage = usePathname() === `/projects/${project.slug}`;
+
   return (
     <RowActions
       label="project"
       canEdit={canAdminister}
       canDelete={canAdminister}
-      persistent={persistent}
       deleteTitle="Delete this project?"
       deleteDescription={`"${project.name}" and all its tasks, milestones, deployments and proofs will be removed. This cannot be undone.`}
-      onDelete={deleteProject.bind(null, project.id)}
+      onDelete={deleteProject.bind(null, project.id, onOwnPage)}
       renderEdit={(props) => (
         <EditProjectDialog
           projectId={project.id}
@@ -354,6 +367,7 @@ export function MemberRowActions({
       editBlocked={editBlocked}
       deleteBlocked={deleteBlocked}
       deleteTitle={`Remove ${member.name}?`}
+      deletedMessage="Member removed"
       deleteDescription="They lose access now. What they created stays; you can add them back."
       onDelete={removeProjectMember.bind(null, projectId, member.id)}
       renderEdit={(props) => (

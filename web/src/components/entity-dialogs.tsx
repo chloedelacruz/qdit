@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useOptimistic, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { startTransition, useEffect, useOptimistic, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ContractChoice } from "@/components/contract-choice";
@@ -9,6 +10,7 @@ import { InviteLinkDialog, type OpenedInvite } from "@/components/invite-link-di
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { FundTestnetButton } from "@/components/wallet/fund-testnet-button";
 import {
   DEPLOYMENT_STATUS,
   DEPLOYMENT_STATUS_ORDER,
@@ -46,12 +48,15 @@ import {
   createRegisteredProject,
   prepareNewProjectRegistration,
 } from "@/lib/chain/actions";
+import { signedTxHash } from "@/lib/chain/pending-anchor";
+import { clearPendingRegistration, savePendingRegistration } from "@/lib/chain/pending-registration";
 import { joinRoster, readContractChoice } from "@/lib/chain/join-roster";
 import {
   runRegistration,
   type RegistrationOutcome,
   type RegistrationStage,
 } from "@/lib/chain/register-project";
+import { startNavigationTo } from "@/lib/navigation-progress";
 import { NETWORK_LABELS } from "@/lib/stellar";
 import { APP_NETWORK } from "@/lib/wallet";
 import { ICON } from "@/lib/icons";
@@ -72,6 +77,23 @@ type Option = { id: string; title?: string; name?: string };
 /** Open state passed in by whatever opened an edit dialog. */
 type EditProps = { open: boolean; onOpenChange: (open: boolean) => void };
 
+/** Opens what a create dialog just made. */
+function useOpenPage() {
+  const router = useRouter();
+  return (href: string) => {
+    startNavigationTo(href);
+    router.push(href);
+  };
+}
+
+/** How a create dialog's own button looks. */
+type TriggerProps = {
+  label?: string;
+  /** A small button is outlined unless `variant` says otherwise. */
+  size?: React.ComponentProps<typeof Button>["size"];
+  variant?: React.ComponentProps<typeof Button>["variant"];
+};
+
 /**
  * Must spread `props`.
  *
@@ -82,10 +104,12 @@ type EditProps = { open: boolean; onOpenChange: (open: boolean) => void };
  */
 function TriggerButton({
   label,
+  size,
+  variant = size ? "outline" : "default",
   ...props
 }: { label: string } & React.ComponentProps<typeof Button>) {
   return (
-    <Button {...props}>
+    <Button size={size} variant={variant} {...props}>
       <ICON.add data-icon="inline-start" />
       {label}
     </Button>
@@ -111,11 +135,16 @@ function TaskFields({
   milestones,
   members,
   defaults,
+  defaultMilestoneId = "",
+  projectId,
 }: {
   state: ActionState;
   milestones: { id: string; title: string }[];
   members: { id: string; name: string }[];
   defaults?: TaskDefaults;
+  defaultMilestoneId?: string;
+  /** Where it can change: milestone and assignee start over when it does. */
+  projectId?: string;
 }) {
   return (
     <>
@@ -184,9 +213,10 @@ function TaskFields({
 
         <Field id="milestoneId" label="Milestone" optional>
           <SelectField
+            key={projectId}
             id="milestoneId"
             name="milestoneId"
-            defaultValue={defaults?.milestoneId ?? ""}
+            defaultValue={defaults?.milestoneId ?? defaultMilestoneId}
           >
             <option value="">None</option>
             {milestones.map((milestone) => (
@@ -202,6 +232,7 @@ function TaskFields({
           it, since its options are people's names. */}
       <Field id="assigneeId" label="Assignee" optional>
         <SelectField
+          key={projectId}
           id="assigneeId"
           name="assigneeId"
           defaultValue={defaults?.assigneeId ?? ""}
@@ -218,32 +249,101 @@ function TaskFields({
   );
 }
 
-export function CreateTaskDialog({
-  projectId,
-  milestones,
-  members,
-  label = "New task",
-}: {
-  projectId: string;
+/** A project a task can go to, with the choices that depend on it. */
+export type TaskProject = {
+  id: string;
+  name: string;
   milestones: { id: string; title: string }[];
   members: { id: string; name: string }[];
-  label?: string;
+};
+
+/** The task form where the project is not given by the page: it asks first. */
+function ProjectTaskFields({
+  state,
+  projects,
+}: {
+  state: ActionState;
+  projects: TaskProject[];
 }) {
+  const [projectId, setProjectId] = useState(projects.length === 1 ? projects[0].id : "");
+  const project = projects.find((candidate) => candidate.id === projectId);
+
+  return (
+    <>
+      <Field
+        id="t-projectId"
+        label="Project"
+        error={state.fieldErrors?.projectId ? "Choose a project." : undefined}
+      >
+        <SelectField
+          id="t-projectId"
+          name="projectId"
+          value={projectId}
+          onValueChange={setProjectId}
+        >
+          <option value="" disabled>
+            Choose a project…
+          </option>
+          {projects.map((candidate) => (
+            <option key={candidate.id} value={candidate.id}>
+              {candidate.name}
+            </option>
+          ))}
+        </SelectField>
+      </Field>
+
+      <TaskFields
+        state={state}
+        milestones={project?.milestones ?? []}
+        members={project?.members ?? []}
+        projectId={projectId}
+      />
+    </>
+  );
+}
+
+/**
+ * On a project's page the project is given. Elsewhere pass `projects`, only
+ * those the person may add to, and the form asks which one.
+ */
+export function CreateTaskDialog({
+  label = "New task",
+  size,
+  variant,
+  defaultMilestoneId,
+  ...target
+}: TriggerProps & {
+  /** Pre-selects the milestone, for the milestone's own page. */
+  defaultMilestoneId?: string;
+} & (
+    | { projects: TaskProject[] }
+    | ({ projectId: string; projects?: undefined } & Pick<TaskProject, "milestones" | "members">)
+  )) {
   return (
     <FormDialog
-      trigger={<TriggerButton label={label} />}
+      trigger={<TriggerButton label={label} size={size} variant={variant} />}
       title="New task"
       description="Only a title is required."
       submitLabel="Create task"
+      submitIcon={ICON.add}
       successMessage="Task created"
       action={createTask}
     >
-      {(state) => (
-        <>
-          <input type="hidden" name="projectId" value={projectId} />
-          <TaskFields state={state} milestones={milestones} members={members} />
-        </>
-      )}
+      {(state) =>
+        target.projects ? (
+          <ProjectTaskFields state={state} projects={target.projects} />
+        ) : (
+          <>
+            <input type="hidden" name="projectId" value={target.projectId} />
+            <TaskFields
+              state={state}
+              milestones={target.milestones}
+              members={target.members}
+              defaultMilestoneId={defaultMilestoneId}
+            />
+          </>
+        )
+      }
     </FormDialog>
   );
 }
@@ -301,7 +401,10 @@ export type ProjectDefaults = {
   docsUrl: string | null;
 };
 
-/** Everything except name and slug, which differ between create and edit. */
+/**
+ * Everything except name and slug, which differ between create and edit.
+ * Status shows only on edit: a new project is active.
+ */
 function ProjectCommonFields({
   state,
   defaults,
@@ -321,15 +424,17 @@ function ProjectCommonFields({
         />
       </Field>
 
-      <Field id="status" label="Status">
-        <SelectField id="status" name="status" defaultValue={defaults?.status ?? "active"}>
-          {Object.entries(PROJECT_STATUS).map(([value, meta]) => (
-            <option key={value} value={value}>
-              {meta.label}
-            </option>
-          ))}
-        </SelectField>
-      </Field>
+      {defaults ? (
+        <Field id="status" label="Status">
+          <SelectField id="status" name="status" defaultValue={defaults.status}>
+            {Object.entries(PROJECT_STATUS).map(([value, meta]) => (
+              <option key={value} value={value}>
+                {meta.label}
+              </option>
+            ))}
+          </SelectField>
+        </Field>
+      ) : null}
 
       <FieldRow>
         <Field id="repoUrl" label="Repo URL" optional error={state.fieldErrors?.repoUrl}>
@@ -367,6 +472,38 @@ function ProjectCommonFields({
 }
 
 /**
+ * The optional half of New project, closed at first. Its fields post either
+ * way, and it opens itself when one of them is what needs fixing.
+ */
+function MoreDetails({ state, children }: { state: ActionState; children: React.ReactNode }) {
+  const details = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const elsewhere = Object.keys(state.fieldErrors ?? {}).some((field) => field !== "name");
+    if (elsewhere && details.current) details.current.open = true;
+  }, [state]);
+
+  return (
+    <details ref={details} className="group/more">
+      <summary className="focus-ring flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-md text-sm font-medium pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+        <ICON.chevronRight
+          aria-hidden
+          className="transition-qdit size-4 text-muted-foreground group-open/more:rotate-90"
+        />
+        More details
+        <span className="font-normal text-muted-foreground">Optional</span>
+      </summary>
+      <div className="mt-3.5 space-y-3.5">{children}</div>
+    </details>
+  );
+}
+
+/** Friendbot can fund the signing account right here, on Testnet only. */
+function fundableAddress(outcome: RegistrationOutcome): string | null {
+  return outcome.kind === "unfunded" && APP_NETWORK === "testnet" ? outcome.address : null;
+}
+
+/**
  * What to tell someone whose project wasn't created because registration
  * didn't go through. Each case ends by saying nothing was made, since the
  * whole point of the order is that a project and its registration go together.
@@ -378,7 +515,7 @@ function notCreatedMessage(outcome: Exclude<RegistrationOutcome, { kind: "submit
     case "wrong_network":
       return `${outcome.message} Nothing was created.`;
     case "unfunded":
-      return `That account doesn't exist on ${NETWORK_LABELS[APP_NETWORK]} yet, so it can't pay the fee. Fund it on the Wallet page, then try again. Nothing was created.`;
+      return `That account doesn't exist on ${NETWORK_LABELS[APP_NETWORK]} yet, so it can't pay the fee. Fund it${fundableAddress(outcome) ? "" : " on the Wallet page"}, then try again. Nothing was created.`;
     case "error":
       return `${outcome.message} Nothing was created.`;
   }
@@ -395,10 +532,11 @@ const SUBMIT_LABEL: Record<CreateStage, string> = {
 
 export function CreateProjectDialog({
   label = "New project",
+  size,
+  variant,
   anchoring = false,
   teamApprovals = false,
-}: {
-  label?: string;
+}: TriggerProps & {
   /**
    * Whether this deployment has a `milestone_proof` contract. When it does,
    * creating a project registers it on chain in the same step (QDIT-36).
@@ -419,6 +557,9 @@ export function CreateProjectDialog({
   const [stage, setStage] = useOptimistic<CreateStage>("idle");
   // Shown once registration has failed, so it doesn't invite skipping it.
   const [offerSkip, setOfferSkip] = useState(false);
+  // The account that signed but does not exist on Testnet yet.
+  const [unfunded, setUnfunded] = useState<{ address: string; funded: boolean } | null>(null);
+  const openPage = useOpenPage();
   // Where the wallet chooser renders when no wallet is connected. Inside the
   // dialog, because the dialog blocks clicks on anything outside it.
   const walletSlot = useRef<HTMLDivElement>(null);
@@ -437,6 +578,13 @@ export function CreateProjectDialog({
   const busy = useRef(false);
   function changeOpen(next: boolean) {
     if (!next && busy.current) return;
+    if (next) {
+      // Held here, not in the form, so they would carry over from the last one.
+      setSlug("");
+      setSlugTouched(false);
+      setOfferSkip(false);
+      setUnfunded(null);
+    }
     setOpen(next);
   }
 
@@ -471,6 +619,7 @@ export function CreateProjectDialog({
     const choice = readContractChoice(formData);
     const chooserContainer = walletSlot.current ?? undefined;
     let projectId = "";
+    let sent = false;
     busy.current = true;
     const outcome = await runRegistration(
       APP_NETWORK,
@@ -480,10 +629,16 @@ export function CreateProjectDialog({
           if (prepared.ok && prepared.data.projectId) projectId = prepared.data.projectId;
           return prepared;
         },
-        submit: (signedXdr) => {
+        submit: async (signedXdr) => {
           formData.set("chainProjectId", projectId);
           formData.set("signedXdr", signedXdr);
-          return createRegisteredProject(previous, formData);
+          // Kept before it is sent, for the project page to look up if the
+          // answer is lost or the network is slow.
+          savePendingRegistration(projectId, await signedTxHash(signedXdr, APP_NETWORK), choice.version);
+          sent = true;
+          const result = await createRegisteredProject(previous, formData);
+          if (!result.pending && !result.txHash) clearPendingRegistration(projectId);
+          return result;
         },
       },
       {
@@ -504,10 +659,19 @@ export function CreateProjectDialog({
     }
     busy.current = false;
 
+    if (outcome.kind !== "submitted" && sent) {
+      return {
+        error:
+          "qdit lost the connection while creating this project, so it may already exist. Look for it under Projects before you try again.",
+      };
+    }
     if (outcome.kind !== "submitted") {
       setOfferSkip(true);
+      const address = fundableAddress(outcome);
+      setUnfunded(address ? { address, funded: false } : null);
       return { error: notCreatedMessage(outcome) };
     }
+    setUnfunded(null);
 
     const { result } = outcome;
     if (!result.ok) {
@@ -522,7 +686,7 @@ export function CreateProjectDialog({
       if (result.pending) {
         toast.message("Still confirming on chain", {
           description:
-            "The project is created. Its registration is on the network and is saved once it confirms. If the project page doesn't show it shortly, use Register on chain there.",
+            "The project is created. Its registration was sent but isn't confirmed yet. Don't register again: use Check status on the project page.",
           duration: 10_000,
         });
       } else if (result.error) {
@@ -539,13 +703,15 @@ export function CreateProjectDialog({
 
   return (
     <FormDialog
-      trigger={<TriggerButton label={label} />}
+      trigger={<TriggerButton label={label} size={size} variant={variant} />}
       open={open}
       onOpenChange={changeOpen}
       title="New project"
       description="Holds its own tasks, milestones and proof trail."
       submitLabel={SUBMIT_LABEL[stage]}
+      submitIcon={ICON.add}
       successMessage="Project created"
+      onSuccess={() => openPage(`/projects/${slug}`)}
       action={create}
     >
       {(state) => (
@@ -563,27 +729,30 @@ export function CreateProjectDialog({
             />
           </Field>
 
-          <Field
-            id="slug"
-            label="URL slug"
-            hint="Shown in the URL. Fixed once created."
-            error={state.fieldErrors?.slug}
-          >
-            <Input
-              id="slug"
-              name="slug"
-              required
-              value={slug}
-              onChange={(event) => {
-                setSlugTouched(true);
-                setSlug(event.target.value);
-              }}
-            />
-          </Field>
-
-          <ProjectCommonFields state={state} />
-
           {anchoring && teamApprovals ? <ContractChoice /> : null}
+
+          <MoreDetails state={state}>
+            <Field
+              id="slug"
+              label="URL slug"
+              hint="Shown in the URL, taken from the name. Fixed once created."
+              error={state.fieldErrors?.slug}
+            >
+              <Input
+                id="slug"
+                name="slug"
+                required
+                value={slug}
+                onChange={(event) => {
+                  setSlugTouched(true);
+                  setSlug(event.target.value);
+                }}
+              />
+            </Field>
+
+            <ProjectCommonFields state={state} />
+          </MoreDetails>
+
           {anchoring ? (
             <p className="text-xs text-muted-foreground">
               Your wallet asks you to confirm before the project is created.
@@ -595,6 +764,20 @@ export function CreateProjectDialog({
 
           {/* The kit renders its chooser in here, inline, when it needs one. */}
           <div ref={walletSlot} data-slot="wallet-chooser" />
+
+          {unfunded && stage === "idle" ? (
+            unfunded.funded ? (
+              <p role="status" className="text-xs text-muted-foreground">
+                The account is funded. Create the project again.
+              </p>
+            ) : (
+              <FundTestnetButton
+                address={unfunded.address}
+                onFunded={() => setUnfunded({ ...unfunded, funded: true })}
+                label="Fund it with Friendbot"
+              />
+            )
+          ) : null}
 
           {anchoring && offerSkip && stage === "idle" ? (
             <Button
@@ -750,17 +933,24 @@ function MilestoneFields({
 export function CreateMilestoneDialog({
   projectId,
   label = "New milestone",
-}: {
+  size,
+  variant,
+}: TriggerProps & {
   projectId: string;
-  label?: string;
 }) {
+  // Rendered only on the project's own pages, whose URL carries the slug.
+  const { slug } = useParams<{ slug: string }>();
+  const openPage = useOpenPage();
+
   return (
     <FormDialog
-      trigger={<TriggerButton label={label} />}
+      trigger={<TriggerButton label={label} size={size} variant={variant} />}
       title="New milestone"
       description="Groups tasks whose completion is proved on-chain."
       submitLabel="Create milestone"
+      submitIcon={ICON.add}
       successMessage="Milestone created"
+      onSuccess={({ id }) => openPage(`/projects/${slug}/milestones/${id}`)}
       action={createMilestone}
     >
       {(state) => (
@@ -792,7 +982,7 @@ export function EditMilestoneDialog({
   return (
     <FormDialog
       title="Edit milestone"
-      description="Change status from its status badge."
+      description="Status changes separately, from the list or the milestone's page."
       submitLabel="Save changes"
       successMessage="Milestone updated"
       action={updateMilestone}
@@ -941,13 +1131,12 @@ export function CreateProofDialog({
   label = "Record proof",
   defaultMilestoneId,
   size,
-}: {
+  variant,
+}: TriggerProps & {
   projectId: string;
   milestones: Option[];
-  label?: string;
   /** Pre-selects the milestone, for the milestone's own page. */
   defaultMilestoneId?: string;
-  size?: React.ComponentProps<typeof Button>["size"];
 }) {
   const defaults: ProofDefaults | undefined = defaultMilestoneId
     ? {
@@ -967,7 +1156,7 @@ export function CreateProofDialog({
         <TriggerButton
           label={label}
           size={size}
-          variant={size ? "outline" : undefined}
+          variant={variant}
           // A small trigger still needs a 44px target under a finger.
           className={size ? "pointer-coarse:h-11" : undefined}
         />
@@ -975,6 +1164,7 @@ export function CreateProofDialog({
       title="Record proof"
       description="On-chain evidence a reviewer can check."
       submitLabel="Record proof"
+      submitIcon={ICON.add}
       successMessage="Proof recorded"
       action={createProof}
     >
@@ -1032,16 +1222,18 @@ export function EditProofDialog({
 export function CreateDeploymentDialog({
   projectId,
   label = "Record deployment",
-}: {
+  size,
+  variant,
+}: TriggerProps & {
   projectId: string;
-  label?: string;
 }) {
   return (
     <FormDialog
-      trigger={<TriggerButton label={label} />}
+      trigger={<TriggerButton label={label} size={size} variant={variant} />}
       title="Record deployment"
       description="Adds to the release history; the newest entry is current."
       submitLabel="Record deployment"
+      submitIcon={ICON.add}
       successMessage="Deployment recorded"
       action={createDeployment}
     >
@@ -1133,7 +1325,12 @@ export function EditProfileDialog({
 }) {
   return (
     <FormDialog
-      trigger={<Button variant="outline">{label}</Button>}
+      trigger={
+        <Button variant="outline">
+          <ICON.edit data-icon="inline-start" />
+          {label}
+        </Button>
+      }
       title="Edit profile"
       description="How you appear to teammates."
       submitLabel="Save profile"
@@ -1168,15 +1365,23 @@ export function EditProfileDialog({
  * contract's approver check both key off. Handing it out here would leave a
  * project with two owners and only one of them recorded where it counts.
  */
-function RoleField({ state, defaultValue }: { state: ActionState; defaultValue?: string }) {
+function RoleField({
+  state,
+  defaultValue = "member",
+}: {
+  state: ActionState;
+  defaultValue?: string;
+}) {
+  const [role, setRole] = useState(defaultValue);
+
   return (
     <Field
       id="m-role"
       label="Role"
-      hint={MEMBER_ROLE[(defaultValue as keyof typeof MEMBER_ROLE) ?? "member"]?.description}
+      hint={MEMBER_ROLE[role as keyof typeof MEMBER_ROLE]?.description}
       error={state.fieldErrors?.role}
     >
-      <SelectField id="m-role" name="role" defaultValue={defaultValue ?? "member"}>
+      <SelectField id="m-role" name="role" value={role} onValueChange={setRole}>
         {ASSIGNABLE_ROLES.map((role) => (
           <option key={role} value={role}>
             {MEMBER_ROLE[role].label}
@@ -1232,6 +1437,7 @@ export function AddMemberDialog({
       title="Add member"
       description="Grant access and pick a role."
       submitLabel="Add member"
+      submitIcon={ICON.add}
       // An invite opens a dialog of its own with the link, which says the rest.
       successMessage={(result) => (result.invite ? null : "Member added")}
       onSuccess={(result) => setInvite(result.invite ?? null)}

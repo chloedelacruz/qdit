@@ -72,6 +72,7 @@ export function StaffPitchOrder({
       <div className="flex flex-wrap items-center gap-3 border-t border-border px-3 py-2">
         <Button
           size="sm"
+          variant="outline"
           disabled={pending || !dirty}
           onClick={() =>
             start(async () => {

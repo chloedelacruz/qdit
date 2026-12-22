@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { ZodError } from "zod";
 
 import { safeNextPath } from "@/lib/auth/next-path";
+import { signInFailure } from "@/lib/auth/sign-in-error";
 import { credentialsSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 
@@ -48,10 +49,16 @@ export async function signIn(_prev: AuthState, formData: FormData): Promise<Auth
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
-    // Supabase deliberately returns the same message for "no such user" and
-    // "wrong password" — do not try to distinguish them, that is account
-    // enumeration.
-    return { error: error.message };
+    const failure = signInFailure(error);
+    // Only these three fields: neither the email nor the password goes in a log.
+    if (failure.unexpected) {
+      console.error("email sign-in failed", {
+        name: error.name,
+        status: error.status,
+        code: error.code,
+      });
+    }
+    return { error: failure.message };
   }
 
   revalidatePath("/", "layout");

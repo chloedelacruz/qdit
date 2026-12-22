@@ -40,10 +40,14 @@ export function MarketingHeader() {
 
         <div className="ml-auto flex items-center gap-2">
           <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-            <Link href="/proofs">Proof registry</Link>
+            <Link href="/verify">Verify a proof</Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+            <Link href="/user-guide">User guide</Link>
           </Button>
           <ThemeToggle />
-          <Button asChild size="sm">
+          {/* Outline: the hero's Connect wallet is this screen's filled button. */}
+          <Button asChild variant="outline" size="sm">
             <Link href="/dashboard">Open app</Link>
           </Button>
         </div>

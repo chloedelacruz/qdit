@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 import { InfoBubble } from "@/components/hint";
+import { LinkPending } from "@/components/layout/link-pending";
 import { ICON } from "@/lib/icons";
 
 export type Crumb = { label: string; href?: string };
@@ -30,6 +31,8 @@ export function PageHeader({
   meta?: React.ReactNode;
   className?: string;
 }) {
+  const parent = breadcrumb?.findLast((crumb) => crumb.href);
+
   return (
     <div className={cn("mb-5", className)}>
       {breadcrumb && breadcrumb.length > 0 ? (
@@ -53,14 +56,28 @@ export function PageHeader({
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-lg">{title}</h1>
-            {info ? (
-              <InfoBubble label={title}>
-                <p>{info}</p>
-              </InfoBubble>
+          <div className="flex items-start">
+            {/* 44px under a thumb without making the title row taller. From
+                `lg` the sidebar and the breadcrumb are the way back. */}
+            {parent?.href ? (
+              <Link
+                href={parent.href}
+                aria-label={`Back to ${parent.label}`}
+                className="focus-ring transition-qdit relative -my-2 -ml-3 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:text-foreground lg:hidden"
+              >
+                <ICON.next className="size-5 rotate-180" aria-hidden />
+                <LinkPending className="absolute top-1 right-1" />
+              </Link>
             ) : null}
-            {meta}
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h1 className="min-w-0 text-lg wrap-break-word">{title}</h1>
+              {info ? (
+                <InfoBubble label={title}>
+                  <p>{info}</p>
+                </InfoBubble>
+              ) : null}
+              {meta}
+            </div>
           </div>
           {description ? (
             <p className="max-w-prose text-sm text-muted-foreground">{description}</p>

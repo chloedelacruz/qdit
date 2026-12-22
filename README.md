@@ -1406,7 +1406,8 @@ anchor and approve a milestone, and read its public proof. It also sets up two p
 `milestone_proof_v2`; `scripts/self-run.sh v1` runs the v1 flow alone, with v2 off, and
 `scripts/self-run.sh invites` runs inviting somebody who has no account. It needs
 Docker. Screenshots and transaction hashes go to `.self-run/evidence/`;
-`scripts/self-run.sh stop` deletes the stack.
+`scripts/self-run.sh stop` deletes the stack. The stack uses ports 553xx. If another
+local stack has them, set `SELF_RUN_PORTS=563` (or another prefix) for every command.
 It never runs on CI either.
 
 The Playwright suite runs **only on a local machine, never on CI**, with

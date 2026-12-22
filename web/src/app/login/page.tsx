@@ -45,6 +45,16 @@ export default async function LoginPage({
             <p className="mt-1 text-sm text-muted-foreground">
               Your projects, milestones and proof trail.
             </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              New here?{" "}
+              <Link href="/user-guide" className="underline underline-offset-2 hover:text-foreground">
+                Read the guide
+              </Link>
+              .
+            </p>
+            <p className="mt-2 hidden text-sm text-muted-foreground pointer-coarse:block">
+              Your first sign-in needs a desktop browser with a wallet.
+            </p>
           </div>
 
           <div className="surface-primary rounded-xl border border-border-strong p-5">
@@ -57,8 +67,7 @@ export default async function LoginPage({
 
             <ConnectWalletButton className="w-full" redirectTo={next} />
             <p className="mt-3 text-xs text-muted-foreground">
-              Connecting signs you in. A wallet that is new here goes to a short
-              form first — connecting alone no longer creates an account.
+              If your wallet is new to qdit, you choose a username, email and password next.
             </p>
           </div>
 
@@ -66,11 +75,11 @@ export default async function LoginPage({
             Email and password are the *recovery* credential, not the entrance:
             an account is created by connecting a wallet, and an address is
             attached afterwards so a lost wallet is not a lost workspace. This
-            form is how someone in that position gets back in, which is why it
-            is here and why it is second.
+            form is how someone in that position gets back in, and how anyone
+            signs in on a phone, which is why it is here and why it is second.
 
-            There is no "create an account" alongside it any more. See the note
-            on signUp() in ./actions.ts.
+            There is no "create an account" alongside it. See the note on
+            signUp() in ./actions.ts.
           */}
           <div className="mt-6">
             <div className="flex items-center gap-3">
@@ -79,9 +88,9 @@ export default async function LoginPage({
               <span className="h-px flex-1 bg-border" />
             </div>
 
-            <h2 className="mt-6 text-sm font-medium">Lost your wallet?</h2>
+            <h2 className="mt-6 text-sm font-medium">Sign in with email</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Sign in with the email and password you added as a recovery method.
+              Works on a phone, or if you lost your wallet.
             </p>
 
             <div className="mt-4">

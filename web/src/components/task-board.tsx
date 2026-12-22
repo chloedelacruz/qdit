@@ -26,7 +26,9 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { BoardSlide } from "@/components/board-slide";
 import { MemberChip, RowMeta } from "@/components/data-list";
+import { DueDate } from "@/components/due-date";
 import { TaskRowActions } from "@/components/entity-row-actions";
 import { TaskAssigneeMenu, type MemberOption } from "@/components/task-field-menus";
 import { PriorityChip } from "@/components/rows";
@@ -44,7 +46,7 @@ import { cn } from "@/lib/utils";
 /**
  * The board, with cards draggable between columns.
  *
- * The status menu on each card stays. Dragging is faster when it works, but on
+ * Each card also has a Move menu. Dragging is faster when it works, but on
  * touch it costs a deliberate long press, and on a trackpad it is hard to aim
  * mid-scroll. The menu is the path that always works; the drag is the shortcut.
  *
@@ -58,6 +60,7 @@ export function TaskBoard({
   milestones,
   members,
   canEdit,
+  openTaskFallback,
 }: {
   columns: BoardColumn[];
   /** Drives the per-column "Load more", which pages by raising `limit`. */
@@ -65,9 +68,17 @@ export function TaskBoard({
   milestones: { id: string; title: string }[];
   members: MemberOption[];
   canEdit: boolean;
+  /**
+   * The task `?task=` names when no loaded column holds it, because it is past
+   * the column's limit or hidden by a filter. `null` when there is no such
+   * task; leave out when the columns hold it.
+   */
+  openTaskFallback?: TaskRow | null;
 }) {
   const [, startTransition] = useTransition();
   const [dragging, setDragging] = useState<TaskRow | null>(null);
+  // The card a drag just carried to another column, so it doesn't slide there again.
+  const dropped = useRef<string | null>(null);
 
   /**
    * `useOptimistic` needs a reducer that produces the whole next board, because
@@ -138,11 +149,17 @@ export function TaskBoard({
   const searchParams = useSearchParams();
   const openTaskId = searchParams.get("task");
   const openTask =
-    optimistic.flatMap((column) => column.rows).find((row) => row.id === openTaskId) ?? null;
+    optimistic.flatMap((column) => column.rows).find((row) => row.id === openTaskId) ??
+    (openTaskFallback?.id === openTaskId ? openTaskFallback : null) ??
+    null;
 
   // Whether *this* panel put the entry on the history stack, as opposed to the
   // URL having arrived with `?task=` already on it.
   const pushedHere = useRef(false);
+
+  // The last task the panel showed. A task that disappears after being shown
+  // was deleted from the panel, which already said so.
+  const shownTaskId = useRef<string | null>(null);
 
   const closeTask = useCallback(() => {
     if (pushedHere.current) {
@@ -175,11 +192,17 @@ export function TaskBoard({
   }, [openTaskId]);
 
   useEffect(() => {
-    // The id names a task the board is not holding: deleted from the panel
-    // itself, or a link outliving the task. Either way there is nothing to
-    // show, so drop the parameter rather than leaving it dangling in the URL.
-    if (openTaskId && !openTask) closeTask();
-  }, [openTaskId, openTask, closeTask]);
+    if (openTask) shownTaskId.current = openTask.id;
+    if (!openTaskId || openTask) return;
+
+    // The id names a task there is nothing to show for: deleted from the panel
+    // itself, or a link outliving the task. Drop the parameter rather than
+    // leaving it dangling in the URL, and explain the link that led nowhere.
+    if (openTaskFallback === null && shownTaskId.current !== openTaskId) {
+      toast.error("That task was deleted, or you can't see it.", { id: "task-missing" });
+    }
+    closeTask();
+  }, [openTaskId, openTask, openTaskFallback, closeTask]);
 
   const detail = (
     <TaskDetailSheet
@@ -230,6 +253,7 @@ export function TaskBoard({
             ...to.rows.slice(newIndex).map((row) => row.id),
           ];
 
+    if (from.status !== to.status) dropped.current = taskId;
     startTransition(async () => {
       applyMove({ taskId, to: to.status, index: newIndex });
       const result = await moveTask(taskId, to.status, orderedIds);
@@ -242,7 +266,7 @@ export function TaskBoard({
   if (!canEdit) {
     return (
       <>
-        <div className="grid gap-2 md:grid-cols-3">
+        <BoardSlide columns={optimistic} dropped={dropped}>
           {optimistic.map((column) => (
             <Column key={column.status} column={column} filters={filters}>
               {column.rows.map((task) => (
@@ -250,7 +274,7 @@ export function TaskBoard({
               ))}
             </Column>
           ))}
-        </div>
+        </BoardSlide>
 
         {detail}
       </>
@@ -268,7 +292,7 @@ export function TaskBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="grid gap-2 md:grid-cols-3">
+      <BoardSlide columns={optimistic} dropped={dropped}>
         {optimistic.map((column) => (
           <DroppableColumn key={column.status} column={column} filters={filters}>
             <SortableContext
@@ -287,7 +311,7 @@ export function TaskBoard({
             </SortableContext>
           </DroppableColumn>
         ))}
-      </div>
+      </BoardSlide>
 
       {/* Rendered outside the columns so the card being dragged is not clipped
           by a column's own overflow. */}
@@ -345,7 +369,7 @@ function Column({
       data-slot="board-column"
       data-status={column.status}
       aria-label={meta.label}
-      className="well flex flex-col rounded-xl border border-border"
+      className="well flex min-w-0 flex-col rounded-xl border border-border"
     >
       <header className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
         <StatusBadge state={meta} dot={false} />
@@ -360,7 +384,11 @@ function Column({
           // `dvh`, not `vh`: on a phone `vh` is the viewport with the browser
           // bars retracted, so a stacked column capped at 60vh ran under the
           // address bar until the first scroll.
-          "transition-qdit flex max-h-[min(60dvh,34rem)] flex-col gap-2 overflow-y-auto p-2",
+          //
+          // `relative` keeps the cards' `sr-only` text inside the scroller.
+          // Positioned against the page instead, it stretched the page by the
+          // height of every card scrolled out of view.
+          "transition-qdit relative flex max-h-[min(60dvh,34rem)] flex-col gap-2 overflow-y-auto p-2",
           isOver && "bg-accent/40",
         )}
       >
@@ -466,12 +494,15 @@ function SortableCard({
         />
       }
       actions={
-        <TaskRowActions
-          task={task}
-          milestones={milestones}
-          members={members}
-          canEdit
-        />
+        <>
+          <TaskStatusMenu taskId={task.id} status={task.status} variant="icon" />
+          <TaskRowActions
+            task={task}
+            milestones={milestones}
+            members={members}
+            canEdit
+          />
+        </>
       }
     />
   );
@@ -525,6 +556,8 @@ function Card({
   return (
     <article
       ref={ref}
+      // Not on the copy under the cursor, which is no card of a column's.
+      data-task-id={dragging ? undefined : task.id}
       style={style}
       {...handleProps}
       /**
@@ -580,35 +613,38 @@ function Card({
         <p className="text-sm">{task.title}</p>
       )}
 
-      {/* `gap-3` under a finger: the status menu, the chip and the ⋯ button
-          are three separate targets on one short line. */}
-      <div className="mt-1.5 flex items-center gap-2 pointer-coarse:gap-3">
-        {/* Stops a press on the menu from being read as the start of a drag. */}
-        <span {...stopActivation}>
-          <TaskStatusMenu taskId={task.id} status={task.status} />
-        </span>
+      <div className="mt-1.5 flex items-center gap-2">
+        {/* Wraps, so a long milestone or an overdue date gets a line of its own
+            instead of pushing the card wider than its column. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          {/* Before the meta line: a card's second line is where the eye
+              lands, and priority is the reason to look. */}
+          <PriorityChip priority={task.priority} />
 
-        {/* Beside the status rather than in the meta line: a card's second line
-            is where the eye lands, and priority is the reason to look. Unlike
-            the list rows, no width is reserved — a card is its own column, so
-            nothing below it needs to line up. */}
-        <PriorityChip priority={task.priority} />
+          {/*
+            A mark, not a badge. Anchor state belongs to the milestone and the
+            milestone rows carry the full badge with its hash and explorer link —
+            but a tester was opening every milestone one at a time to find out
+            which work was on the ledger, and the board was where they were
+            standing when the question came up. One glyph answers it.
+          */}
+          {task.milestoneAnchored ? (
+            <ICON.anchor
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label="Milestone anchored on chain"
+            />
+          ) : null}
 
-        {/*
-          A mark, not a badge. Anchor state belongs to the milestone and the
-          milestone rows carry the full badge with its hash and explorer link —
-          but a tester was opening every milestone one at a time to find out
-          which work was on the ledger, and the board was where they were
-          standing when the question came up. One glyph answers it.
-        */}
-        {task.milestoneAnchored ? (
-          <ICON.anchor
-            className="size-3.5 shrink-0 text-muted-foreground"
-            aria-label="Milestone anchored on chain"
-          />
-        ) : null}
+          <RowMeta className="min-w-0" items={[task.milestoneTitle]} />
 
-        <RowMeta className="min-w-0 flex-1" items={[task.milestoneTitle, task.dueDate]} />
+          {task.dueDate ? (
+            <DueDate
+              date={task.dueDate}
+              done={task.status === "done"}
+              className="text-xs text-muted-foreground tabular-nums"
+            />
+          ) : null}
+        </div>
 
         {/* Guarded like the controls: the chip's name hint (or, on a card
             the caller can edit, the assignee menu) opens on tap, and without
@@ -617,7 +653,11 @@ function Card({
           {assignee ?? <MemberChip initials={task.assigneeInitials} name={task.assigneeName} />}
         </span>
 
-        {actions ? <span {...stopActivation}>{actions}</span> : null}
+        {actions ? (
+          <span {...stopActivation} className="flex shrink-0 items-center">
+            {actions}
+          </span>
+        ) : null}
       </div>
     </article>
   );
