@@ -11,7 +11,11 @@ import { Input } from "@/components/ui/input";
 import { preparePayment, sendPayment } from "@/lib/payment/actions";
 import { paymentSchema } from "@/lib/schemas";
 import { formatXlm, toStroops, type StellarNetwork } from "@/lib/stellar";
-import { isRejectedError, signTransaction } from "@/lib/wallet";
+import {
+  isRejectedError,
+  messageOf,
+  signTransaction,
+} from "@/lib/wallet";
 import { ICON } from "@/lib/icons";
 
 /**
@@ -141,7 +145,7 @@ export function SendPayment({
         toast.success(`Sent ${formatXlm(prepared.data.amount)} XLM`);
         onSent();
       } catch (caught) {
-        const message = caught instanceof Error ? caught.message : String(caught);
+        const message = messageOf(caught);
         setStage("idle");
 
         // Declining in the wallet is a decision, not a failure.

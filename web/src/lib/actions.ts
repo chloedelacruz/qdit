@@ -421,7 +421,10 @@ export async function createMilestone(
   if (!parsed.success) return toFieldErrors(parsed.error);
 
   const supabase = await createClient();
+  // Chosen here so the dialog can open the new milestone.
+  const id = crypto.randomUUID();
   const { error } = await supabase.from("milestones").insert({
+    id,
     project_id: parsed.data.projectId,
     title: parsed.data.title,
     description: orNull(formData.get("description")),
@@ -432,7 +435,7 @@ export async function createMilestone(
   if (error) return { error: friendly(error.message, error.code) };
 
   revalidateAll();
-  return { ok: true };
+  return { ok: true, id };
 }
 
 /**

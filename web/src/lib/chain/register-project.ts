@@ -5,6 +5,7 @@ import {
   currentAddress,
   isRejectedError,
   isUnfundedError,
+  messageOf,
   signTransaction,
   walletNetwork,
   wrongNetworkMessage,
@@ -106,17 +107,4 @@ export async function runRegistration(
     }
     return { kind: "error", message };
   }
-}
-
-/**
- * The text of whatever was thrown. The wallet kit rejects with a plain
- * `{ code, message }` object, not an Error, so `String()` alone would turn
- * "The user closed the modal." into "[object Object]" and miss the decline.
- */
-function messageOf(caught: unknown): string {
-  if (caught instanceof Error) return caught.message;
-  if (typeof caught === "object" && caught !== null && "message" in caught) {
-    return String((caught as { message: unknown }).message);
-  }
-  return String(caught);
 }

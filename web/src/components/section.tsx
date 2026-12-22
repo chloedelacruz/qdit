@@ -19,6 +19,7 @@ export function Section({
   href,
   priority = false,
   empty,
+  emptyAction,
   info,
   actions,
   className,
@@ -39,6 +40,8 @@ export function Section({
   priority?: boolean;
   /** Rendered instead of the container when there is nothing to show. */
   empty: string;
+  /** The control that fills it. Leave out when the viewer may not use it. */
+  emptyAction?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -98,9 +101,10 @@ export function Section({
       </div>
 
       {isEmpty ? (
-        <p className="well rounded-xl border border-dashed border-border-strong px-4 py-5 text-center text-xs text-muted-foreground">
-          {empty}
-        </p>
+        <div className="well flex flex-col items-center gap-3 rounded-xl border border-dashed border-border-strong px-4 py-5 text-center text-sm text-muted-foreground">
+          <p>{empty}</p>
+          {emptyAction}
+        </div>
       ) : (
         <div
           className={cn(

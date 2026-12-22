@@ -11,7 +11,14 @@ import { SendPayment } from "@/components/wallet/send-payment";
 import { WalletBalance } from "@/components/wallet/wallet-balance";
 import { ICON } from "@/lib/icons";
 import { NETWORK_LABELS, type StellarNetwork } from "@/lib/stellar";
-import { connectWallet, currentAddress, disconnectWallet, isRejectedError, onWalletState } from "@/lib/wallet";
+import {
+  connectWallet,
+  currentAddress,
+  disconnectWallet,
+  isRejectedError,
+  messageOf,
+  onWalletState,
+} from "@/lib/wallet";
 
 /**
  * Connect, balance, send — the whole wallet surface, in one component because
@@ -119,7 +126,7 @@ export function WalletPanel({
     try {
       setAddress(await connectWallet());
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = messageOf(error);
       if (!isRejectedError(message)) toast.error(message);
     } finally {
       setConnecting(false);

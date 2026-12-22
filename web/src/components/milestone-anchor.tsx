@@ -38,6 +38,7 @@ import {
   currentAddress,
   isRejectedError,
   isUnfundedError,
+  messageOf,
   signTransaction,
   walletNetwork,
   wrongNetworkMessage,
@@ -269,7 +270,7 @@ export function MilestoneAnchorDialog({
   }
 
   async function handleFailure(caught: unknown) {
-    const message = caught instanceof Error ? caught.message : String(caught);
+    const message = messageOf(caught);
     setStage("idle");
 
     // Closing the wallet prompt is a decision, not a failure.

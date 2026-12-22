@@ -362,3 +362,16 @@ export function isUnfundedError(message: string): boolean {
 export function isRejectedError(message: string): boolean {
   return /reject|denied|declin|cancel|user closed/i.test(message);
 }
+
+/**
+ * The text of whatever was thrown. The wallet kit rejects with a plain
+ * `{ code, message }` object, not an Error, so `String()` alone would turn
+ * "The user closed the modal." into "[object Object]" and miss the decline.
+ */
+export function messageOf(caught: unknown): string {
+  if (caught instanceof Error) return caught.message;
+  if (typeof caught === "object" && caught !== null && "message" in caught) {
+    return String((caught as { message: unknown }).message);
+  }
+  return String(caught);
+}

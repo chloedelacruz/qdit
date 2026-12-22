@@ -141,7 +141,7 @@ export function MemberChip({
         role="img"
         aria-label={name}
         className={cn(
-          "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-medium",
+          "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-medium",
           initials
             ? "bg-accent text-accent-foreground"
             : "border border-dashed border-border-strong text-muted-foreground",

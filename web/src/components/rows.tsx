@@ -590,7 +590,7 @@ export function MemberAvatar({
           default — a row is 32–36px and cannot afford the 24px variant. */}
       <Avatar size="sm" role="img" aria-label={name} className={cn("size-5", className)}>
         <AvatarImage src={avatarUrl} alt="" />
-        <AvatarFallback className="bg-accent text-[0.625rem] font-medium text-accent-foreground">
+        <AvatarFallback className="bg-accent text-[0.6875rem] font-medium text-accent-foreground">
           {initials ?? "–"}
         </AvatarFallback>
       </Avatar>

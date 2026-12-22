@@ -39,6 +39,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-ring: var(--ring);
 
   --color-chart-1: var(--chart-1);
@@ -68,7 +69,7 @@
      every `text-*` utility at once, so hierarchy comes from weight, colour and
      space rather than size. `text-3xl` and above are untouched: the landing
      page is a marketing surface and keeps its display sizes. */
-  --text-xs: 0.6875rem; /* 11px — meta, uppercase labels, counts */
+  --text-xs: 0.75rem; /* 12px — meta, labels, counts. Nothing is smaller */
   --text-xs--line-height: 1.45;
   --text-sm: 0.8125rem; /* 13px — the default: body, rows, controls, nav */
   --text-sm--line-height: 1.5;
@@ -174,22 +175,23 @@
   --secondary-foreground: oklch(0.375 0.03 285);
 
   --muted: oklch(0.964 0.007 285);
-  --muted-foreground: oklch(0.55 0.025 285);
+  --muted-foreground: oklch(0.51 0.025 285);
 
   --accent: oklch(0.935 0.033 288); /* #E9E6FF, retinted */
   --accent-foreground: oklch(0.46 0.19 281.51);
 
-  --destructive: oklch(0.5771 0.2152 27.33); /* #DC2626 */
-  --success: oklch(0.6271 0.1699 149.21); /* #16A34A */
+  --destructive: oklch(0.52 0.2 27.33);
+  --success: oklch(0.5 0.13 149);
   --success-foreground: oklch(0.985 0.003 285);
-  --warning: oklch(0.7686 0.1647 70.08); /* #F59E0B */
+  --warning: oklch(0.5 0.12 65);
   --warning-foreground: oklch(0.21 0.024 285);
   --info: oklch(0.6847 0.1479 237.32); /* #0EA5E9 */
   --info-foreground: oklch(0.985 0.003 285);
 
   --border: oklch(0.925 0.009 285);
   --border-strong: oklch(0.885 0.013 285);
-  --input: oklch(0.925 0.009 285);
+  --input: oklch(0.64 0.02 285); /* field outline: 3.1 on the page */
+  --field: oklch(0.925 0.009 285); /* field and hover fill */
   --ring: oklch(0.5847 0.2208 281.51);
 
   /* Single-accent ramp: brand fading into neutral slate. */
@@ -289,7 +291,8 @@
 
   --border: oklch(1 0 0 / 9%);
   --border-strong: oklch(1 0 0 / 16%);
-  --input: oklch(1 0 0 / 14%);
+  --input: oklch(1 0 0 / 36%);
+  --field: oklch(1 0 0 / 14%);
   --ring: oklch(0.6626 0.1876 285.27);
 
   --chart-1: oklch(0.6626 0.1876 285.27);
@@ -611,5 +614,12 @@ html[data-navigating] * {
   .animate-spin {
     animation-duration: 1.6s !important;
     animation-iteration-count: infinite !important;
+  }
+}
+
+/* Lucide marks (spinner, chevron, close) match the 1.5 stroke of qdit's own glyphs. */
+@layer base {
+  svg.lucide {
+    stroke-width: 1.5;
   }
 }

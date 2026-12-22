@@ -91,7 +91,7 @@ export function NotificationBell({
                 className={cn(
                   "bg-primary text-primary-foreground absolute top-1 right-1",
                   "flex min-w-4 items-center justify-center rounded-full px-1",
-                  "text-[10px] leading-4 font-medium tabular-nums",
+                  "text-[0.6875rem] leading-4 font-medium tabular-nums",
                 )}
               >
                 {count > 9 ? "9+" : count}

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
  * qdit's own glyphs (QDIT-34).
  *
  * Drawn to spec §Iconography rather than picked from a library: a 24px grid,
- * a 2px stroke with round caps and joins, geometric shapes, minimal detail and
+ * a 1.5px stroke with round caps and joins, geometric shapes, minimal detail and
  * no literal crypto imagery. Each one names a *concept* the app has — a
  * milestone, a proof, an anchored or stale record — so the same mark can stand
  * in for the word wherever the word would only repeat itself.
@@ -24,7 +24,7 @@ export type IconProps = Omit<SVGProps<SVGSVGElement>, "ref"> & {
 export type IconComponent = ComponentType<IconProps>;
 
 function glyph(name: string, paths: ReactNode): IconComponent {
-  function Glyph({ size = 24, strokeWidth = 2, className, ...props }: IconProps) {
+  function Glyph({ size = 24, strokeWidth = 1.5, className, ...props }: IconProps) {
     // Decorative unless the caller names it — the label is on the control.
     const labelled = Boolean(props["aria-label"] || props["aria-labelledby"]);
     return (

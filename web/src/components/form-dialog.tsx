@@ -281,7 +281,7 @@ export function Field({
  * A native select's dropdown is painted by the browser, not built from the
  * DOM. That makes it unstylable, unselectable and absent from screenshots —
  * and on Chrome it takes the popup's background from the control's own
- * `background-color`, which here was translucent (`dark:bg-input/30`). Blended
+ * `background-color`, which here was translucent (`dark:bg-field/30`). Blended
  * against the platform's white it produced a near-white popup carrying the
  * dark theme's light `color`: options that were technically rendered and
  * effectively invisible. `color-scheme: dark` alone does not fix it, and no
