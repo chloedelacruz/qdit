@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { MilestoneAnchorDialog, PendingAnchorNotice, usePendingAnchor } from "@/components/milestone-anchor";
 import { useMilestoneMove } from "@/components/milestone-status-menu";
@@ -10,6 +10,7 @@ import { FundTestnetButton } from "@/components/wallet/fund-testnet-button";
 import { nextStep, signsOnChain, type StepAction, type StepFacts } from "@/lib/anchor-state";
 import type { AnchorAction } from "@/lib/chain/actions";
 import { ICON, type IconComponent } from "@/lib/icons";
+import { fadeIn } from "@/lib/motion";
 import type { MilestoneRow } from "@/lib/queries";
 import { accountExists } from "@/lib/wallet";
 
@@ -88,6 +89,16 @@ export function NextStepStrip({
     unfunded: unfunded !== null && unfunded === viewerWallet,
   });
 
+  // The step moved on while the page was open: let the new one arrive. Not keyed,
+  // so the button just pressed keeps its focus.
+  const row = useRef<HTMLDivElement>(null);
+  const shown = useRef(next.sentence);
+  useLayoutEffect(() => {
+    if (shown.current === next.sentence) return;
+    shown.current = next.sentence;
+    fadeIn(row.current, "translateY(4px)");
+  }, [next.sentence]);
+
   // Friendbot can only fix this on Testnet; elsewhere the dialog explains it.
   const payer = milestone.network === "testnet" && signsOnChain(nextStep(current)) ? viewerWallet : null;
   useEffect(() => {
@@ -153,7 +164,7 @@ export function NextStepStrip({
       data-slot="next-step"
       className="surface mb-5 space-y-3 rounded-xl border border-border px-3 py-2.5"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div ref={row} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p aria-live="polite" className="min-w-0 text-sm text-pretty">
           {next.sentence}
         </p>

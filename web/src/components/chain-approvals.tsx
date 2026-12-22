@@ -1,3 +1,4 @@
+import { ApprovalMark } from "@/components/approval-mark";
 import { HashLink } from "@/components/hash-link";
 import { approvalProgress, approvalsState, missingApprovals, type ApprovalsState } from "@/lib/anchor-state";
 import type { V2Approvals } from "@/lib/chain/v2";
@@ -113,16 +114,7 @@ function Roster({
             {name ? <span>{name}</span> : null}
             <HashLink value={address} kind="account" network={network} />
             <span className="text-muted-foreground">{role}</span>
-            {signed || waiting ? (
-              <span className={cn("ml-auto inline-flex items-center gap-1.5", waiting && "text-muted-foreground")}>
-                {signed ? (
-                  <ICON.selected aria-hidden className="size-3.5" />
-                ) : (
-                  <ICON.unregistered aria-hidden className="size-3.5" />
-                )}
-                {signed ? "Approved" : "Waiting"}
-              </span>
-            ) : null}
+            {signed || waiting ? <ApprovalMark signed={signed} /> : null}
           </li>
         );
       })}

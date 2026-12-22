@@ -26,6 +26,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { BoardSlide } from "@/components/board-slide";
 import { MemberChip, RowMeta } from "@/components/data-list";
 import { DueDate } from "@/components/due-date";
 import { TaskRowActions } from "@/components/entity-row-actions";
@@ -76,6 +77,8 @@ export function TaskBoard({
 }) {
   const [, startTransition] = useTransition();
   const [dragging, setDragging] = useState<TaskRow | null>(null);
+  // The card a drag just carried to another column, so it doesn't slide there again.
+  const dropped = useRef<string | null>(null);
 
   /**
    * `useOptimistic` needs a reducer that produces the whole next board, because
@@ -250,6 +253,7 @@ export function TaskBoard({
             ...to.rows.slice(newIndex).map((row) => row.id),
           ];
 
+    if (from.status !== to.status) dropped.current = taskId;
     startTransition(async () => {
       applyMove({ taskId, to: to.status, index: newIndex });
       const result = await moveTask(taskId, to.status, orderedIds);
@@ -262,7 +266,7 @@ export function TaskBoard({
   if (!canEdit) {
     return (
       <>
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+        <BoardSlide columns={optimistic} dropped={dropped}>
           {optimistic.map((column) => (
             <Column key={column.status} column={column} filters={filters}>
               {column.rows.map((task) => (
@@ -270,7 +274,7 @@ export function TaskBoard({
               ))}
             </Column>
           ))}
-        </div>
+        </BoardSlide>
 
         {detail}
       </>
@@ -288,7 +292,7 @@ export function TaskBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+      <BoardSlide columns={optimistic} dropped={dropped}>
         {optimistic.map((column) => (
           <DroppableColumn key={column.status} column={column} filters={filters}>
             <SortableContext
@@ -307,7 +311,7 @@ export function TaskBoard({
             </SortableContext>
           </DroppableColumn>
         ))}
-      </div>
+      </BoardSlide>
 
       {/* Rendered outside the columns so the card being dragged is not clipped
           by a column's own overflow. */}
@@ -552,6 +556,8 @@ function Card({
   return (
     <article
       ref={ref}
+      // Not on the copy under the cursor, which is no card of a column's.
+      data-task-id={dragging ? undefined : task.id}
       style={style}
       {...handleProps}
       /**

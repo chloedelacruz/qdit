@@ -258,6 +258,8 @@ communicating state, it stays neutral.
 -   Press settles 1px down and drops back to its rest elevation
 -   Lists stagger in at 24ms intervals, capped at 8 items
 -   Gentle opacity transitions
+-   A change of state arrives where it happened: the next step fades in,
+    a landed approval gets its check, a moved board card slides across
 -   Every one of the above collapses under
     `prefers-reduced-motion`
 
