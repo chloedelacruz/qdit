@@ -311,31 +311,45 @@ test.describe("adding a member", () => {
     await page.waitForURL(new RegExp(`/projects/${slugFor(name)}$`));
   }
 
-  test("adds someone RLS hides from the picker entirely", async ({ page }) => {
-    const name = unique("project");
-    await createProject(page, name);
+  /**
+   * An address always opens an invite, whether or not an account uses it, so
+   * an admin can't learn which addresses have one (WP-2.9).
+   */
+  for (const [who, email] of [
+    ["an account", () => OUTSIDER.email],
+    ["no account", () => `nobody-${Date.now()}@qdit.test`],
+  ] as const) {
+    test(`an address with ${who} gets an invite, not a membership`, async ({ page }) => {
+      const name = unique("project");
+      const address = email();
+      await createProject(page, name);
 
-    await page.goto(`/projects/${slugFor(name)}/members`);
-    // The creator is the only member, and the owner row is the trigger's own.
-    await expect(page.getByText(MEMBERS.owner.name)).toBeVisible();
-    await expect(page.getByText(OUTSIDER.name)).toHaveCount(0);
+      await page.goto(`/projects/${slugFor(name)}/members`);
+      // The creator is the only member, and the owner row is the trigger's own.
+      await expect(page.getByText(MEMBERS.owner.name)).toBeVisible();
 
-    await page.getByRole("button", { name: "Add member" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel(FIELD).fill(OUTSIDER.email);
-    await choose(page, "m-role", "Member");
-    await dialog.getByRole("button", { name: "Add member" }).click();
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Add member" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel(FIELD).fill(address);
+      await choose(page, "m-role", "Member");
+      await dialog.getByRole("button", { name: "Add member" }).click();
+      await expect(dialog.getByLabel("Invite link")).toHaveValue(/\/invite\/.+/, { timeout: 20_000 });
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await expect(dialog).toBeHidden();
 
-    // Resolved server-side: nothing the browser could query knew her user id.
-    await expect(page.getByText(OUTSIDER.name)).toBeVisible();
+      // And it stuck, as an invite and nothing more.
+      await page.reload();
+      await expect(page.getByText(address)).toBeVisible();
+      await expect(page.getByText(OUTSIDER.name)).toHaveCount(0);
 
-    // And it stuck, rather than only appearing in an optimistic render.
-    await page.reload();
-    await expect(page.getByText(OUTSIDER.name)).toBeVisible();
-  });
+      await page.getByRole("button", { name: "Add member" }).click();
+      await dialog.getByLabel(FIELD).fill(address);
+      await dialog.getByRole("button", { name: "Add member" }).click();
+      await expect(dialog.getByText(/That address has an open invite/)).toBeVisible();
+    });
+  }
 
-  test("the same person, by username", async ({ page }) => {
+  test("adds someone RLS hides from the picker entirely, by username", async ({ page }) => {
     const name = unique("project");
     await createProject(page, name);
 
@@ -401,23 +415,6 @@ test.describe("adding a member", () => {
     await expect(dialog.getByText(/start with G and are 56 characters/)).toBeVisible();
   });
 
-  test("an address matching no account is reported on the field", async ({ page }) => {
-    const name = unique("project");
-    await createProject(page, name);
-
-    await page.goto(`/projects/${slugFor(name)}/members`);
-    await page.getByRole("button", { name: "Add member" }).click();
-
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel(FIELD).fill(`nobody-${Date.now()}@qdit.test`);
-    await dialog.getByRole("button", { name: "Add member" }).click();
-
-    // Inline on the field, not a toast: the email is the thing to correct, and
-    // the dialog stays open holding everything else the user typed.
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/No qdit account uses that email/)).toBeVisible();
-  });
-
   test("adding the same person twice says so", async ({ page }) => {
     const name = unique("project");
     await createProject(page, name);
@@ -426,7 +423,7 @@ test.describe("adding a member", () => {
     for (const attempt of [1, 2]) {
       await page.getByRole("button", { name: "Add member" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel(FIELD).fill(OUTSIDER.email);
+      await dialog.getByLabel(FIELD).fill(OUTSIDER.username);
       await dialog.getByRole("button", { name: "Add member" }).click();
 
       if (attempt === 1) {

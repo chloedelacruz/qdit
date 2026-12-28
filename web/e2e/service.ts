@@ -9,6 +9,8 @@
  * one, so a missing key is a `null` the caller turns into a skip with a reason,
  * never a silent pass.
  */
+import { PROJECT } from "./seed";
+
 export type Service = {
   url: string;
   headers: Record<string, string>;
@@ -61,4 +63,22 @@ export async function rest<T>(
 /** A short random tag, so parallel or crashed runs never collide on a name. */
 export function tag(): string {
   return Math.random().toString(36).slice(2, 10);
+}
+
+/**
+ * Every row the signed-in account can see, read without the app.
+ *
+ * The account owns the seeded project and may be in others, so a workspace-wide
+ * total can't be written down in seed.ts.
+ */
+export async function workspace(svc: Service) {
+  const [{ owner_id: userId }] = await rest<{ owner_id: string }[]>(svc, `projects?id=eq.${PROJECT.id}&select=owner_id`);
+  const memberships = await rest<{ project_id: string }[]>(svc, `project_members?user_id=eq.${userId}&select=project_id`);
+  const mine = `project_id=in.(${memberships.map((m) => m.project_id).join(",")})`;
+  const [tasks, milestones, deployments] = await Promise.all([
+    rest<{ status: string; assignee_id: string | null }[]>(svc, `tasks?${mine}&select=status,assignee_id`),
+    rest<{ status: string }[]>(svc, `milestones?${mine}&select=status`),
+    rest<{ status: string; project_id: string }[]>(svc, `deployments?${mine}&select=status,project_id`),
+  ]);
+  return { userId, tasks, milestones, deployments };
 }

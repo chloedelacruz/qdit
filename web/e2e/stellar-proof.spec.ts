@@ -12,7 +12,7 @@ test.describe("stellar proof fields", () => {
   }) => {
     await page.goto(`/projects/${PROJECT.slug}`);
 
-    const hash = page.locator('[data-slot="hash"]').first();
+    const hash = page.getByRole("region", { name: /^On chain/ }).locator('[data-slot="hash"]').first();
     const full = await hash.getAttribute("title");
 
     expect(full).toMatch(/^C[A-Z2-7]{55}$/);

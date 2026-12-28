@@ -160,8 +160,10 @@ export function FormDialog({
         const outcome = await action(previous, formData);
 
         if (outcome.ok) {
+          // Closing unmounts the fields, which is what clears them. No form.reset():
+          // Radix checkboxes answer it with onCheckedChange, which emptied the
+          // hackathon team and saved that as a draft (QDIT-105).
           setOpen(false);
-          formRef.current?.reset();
           const message =
             typeof successMessage === "function" ? successMessage(outcome) : successMessage;
           if (message) toast.success(message);
@@ -238,7 +240,7 @@ export function FormDialog({
             // React resets a form's uncontrolled fields once its `action` ends,
             // even when the action returned an error, which would wipe what was
             // typed and let a retry bounce on empty fields. Dispatching from
-            // here skips that reset. Success still resets, in the action above.
+            // here skips that reset. Success closes the dialog, in the action above.
             event.preventDefault();
             setConfirming(false);
             if (singleSubmit) {
