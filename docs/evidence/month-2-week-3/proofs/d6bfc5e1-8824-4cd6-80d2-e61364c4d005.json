@@ -1,0 +1,25 @@
+{
+  "leaf": "dadf382bad183e71bea5e44fd08711573359dcec5ca2626b5bb843039227defd",
+  "path": [
+    "8296bda0cf8c6299e67dc965bce4f1af43d376a3bac448f3905860a0bb233ce6",
+    "ed58e2788e8c475c3fcfc180a7420d45543aef813264fba74e04473abe73f186",
+    "f64419cbadefafe60e71b2c109130d50b62b849585c7e30e273834d3cf4e5442",
+    "f126c49a56da93608daecc49934158daaae7fc154777d20105c6b99bd186e508"
+  ],
+  "root": "0a06f55bbefe02310e60f1589526e2a8d51bcb4c3dd0388cb212678e15516f92",
+  "index": 1,
+  "anchor": {
+    "ledger": 6486035,
+    "tx_hash": "98ff2304081aba53f56f9970c8640154cc191fe16a438993517c9e54401ac616",
+    "timestamp": 1798453836
+  },
+  "format": "qdit-inclusion-proof/v2",
+  "network": "testnet",
+  "version": 1,
+  "batch_id": "batch-d74b66cd-0212-4ec5-9fcf-e98f9b93f393",
+  "leaf_count": 10,
+  "project_id": "0041581f-c807-4aba-81bb-c23ca7a3ad2a",
+  "proof_hash": "539f3f4019e63601221b13bf176d7c5370dcbfec733bc713770d6aba98d9b038",
+  "contract_id": "CAIBMWYDR37HTGITV64BNHWMCFY5Z2UNGA7LTE2JAEKL4PTHGJ7BBFNB",
+  "milestone_id": "d6bfc5e1-8824-4cd6-80d2-e61364c4d005"
+}

@@ -25,6 +25,9 @@ Add a row below and commit both files. `captured` in the output has the numbers.
 | 2026-12-21 02:49:10 | 6276908 to 6359538 | 8 |
 | 2026-12-21 03:29:46 | 6359539 to 6360025 | 71 |
 | 2026-12-23 02:33:38 | 6360026 to 6393911 | 44 |
+| 2026-12-28 10:17:49 | 6393912 to 6485881 | 0 |
+| 2026-12-28 10:44:13 | 6485882 to 6486198 | 70 |
+| 2026-12-28 10:59:34 | 6486199 to 6486382 | 55 |
 
 The second run checks that a repeat continues from the next ledger. No v2 event was
 emitted in the first two ranges. The third has the 8 projects registered on 2026-12-16: the
