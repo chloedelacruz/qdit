@@ -11,6 +11,7 @@
  * yet" apart from "your filter matched nothing" without a second round trip.
  */
 
+import type { InclusionProofFile } from "@qdit/merkle";
 import {
   TASK_STATUS_ORDER,
   type MemberRole,
@@ -1929,6 +1930,13 @@ export async function getPublicProof(
       projectId: source.projectId,
     },
   };
+}
+
+/** A published milestone's inclusion proof file, or null: not published, not in a batch, or no such milestone. */
+export async function getPublicInclusionProof(slug: string, milestoneId: string): Promise<InclusionProofFile | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("public_inclusion_proof", { p_slug: slug, p_milestone_id: milestoneId });
+  return error ? null : (data as unknown as InclusionProofFile | null);
 }
 
 /** `publicDocLink()`, or null when `DOQTRI_ORIGIN` is misconfigured (logged). */
