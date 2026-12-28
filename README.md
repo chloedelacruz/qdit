@@ -1432,7 +1432,7 @@ supabase db start && supabase test db  # pgTAP — migrations on a local Postgre
 | --- | --- | --- |
 | Vitest — 9 files | Milestone state machine, filter round trip, strkey validators, milestone hash encoding, SEP-10 challenge, registration tickets, envelope assertions | **183 passed** |
 | Soroban — `cargo test` | Auth rules, the approval state machine, two-signature transfer, event emission, id length limits, version counting | **26 passed** |
-| Playwright — local machine only, never on CI | Auth gate, every read, the write and approval flows, mobile nav | 140 passed, 1 skipped |
+| Playwright — local machine only, never on CI | Auth gate, every read, the write and approval flows, mobile nav | 230 passed |
 
 The milestone rules matter most: `updateMilestoneStatus` mirrors what `milestone_proof`
 enforces on-chain, and a silent divergence between the two is the expensive kind, so

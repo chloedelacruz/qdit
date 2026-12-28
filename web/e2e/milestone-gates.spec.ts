@@ -108,6 +108,9 @@ test.describe("under a finger", () => {
    */
   test("tapping a disabled Certificate shows the reason", async ({ page }) => {
     const gate = history(page).locator('[data-slot="disabled-reason"]', { hasText: "Certificate" });
+    // A forced tap doesn't check what is on top, and the tab bar covers the
+    // foot of the screen, so scroll clear of it as a person would.
+    await gate.evaluate((element) => element.scrollIntoView({ block: "center" }));
     // Forced, because Playwright waits for an aria-disabled element to become
     // enabled, and this one never does.
     await gate.tap({ force: true });

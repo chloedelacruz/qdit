@@ -74,6 +74,17 @@ async function signIn(browser: Browser, account: Account): Promise<Page> {
   return page;
 }
 
+/**
+ * Submits the open dialog. The fixture has no doqtri snapshot, so the checklist
+ * always holds the first Submit back and offers "Submit anyway" (QDIT-55).
+ */
+async function submitEntry(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(dialog.getByText(/^Submission checklist/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Submit anyway" }).click();
+}
+
 async function expectHackathonNotFound(page: Page, path: string) {
   await page.goto(path);
   await expect(page.getByText("Hackathon not found")).toBeVisible();
@@ -156,7 +167,7 @@ test("the team's project admin submits with a mindmap image, then resubmits", as
   await expect(dialog.getByText("Add the link to your slides.")).toBeVisible();
   await dialog.getByLabel("Slides link").fill(SLIDES_URL);
 
-  await dialog.getByRole("button", { name: "Submit", exact: true }).click();
+  await submitEntry(page);
   await expect(page.getByText("Submission received.")).toBeVisible();
   await expect(dialog).toBeHidden();
 
@@ -173,8 +184,10 @@ test("the team's project admin submits with a mindmap image, then resubmits", as
   await page.getByRole("button", { name: "Update submission", exact: true }).click();
   await expect(dialog.getByLabel("Team name")).toHaveValue(teamName());
   await expect(dialog.getByLabel("Slides link")).toHaveValue(SLIDES_URL);
+  await expect(dialog.getByText("3 selected")).toBeVisible();
+  await expect(dialog.getByText(/^Draft restored/)).toHaveCount(0);
   await dialog.getByLabel("Team name").fill(teamNameV2());
-  await dialog.getByRole("button", { name: "Submit", exact: true }).click();
+  await submitEntry(page);
   await expect(page.getByText("Submission received.").first()).toBeVisible();
 
   const updated = page.locator("article", { hasText: teamNameV2() });
@@ -220,10 +233,10 @@ test("the admin console is sealed before release", async ({ browser }) => {
   ]);
   expect(download.suggestedFilename()).toBe(`${fx.slug}-submissions.csv`);
   const [header, ...lines] = (await readFile((await download.path())!, "utf8")).trimEnd().split("\r\n");
-  expect(header).toBe("Team name,Slides link,Global mindmap,Note map 1,Note map 2");
+  expect(header).toBe("Team name,Slides link,Global mindmap,Mindmap link,Mindmap link status,Note map 1,Note map 2");
   expect(lines).toHaveLength(1);
-  const [team, slides, globalMap, note1, note2] = lines[0].split(",");
-  expect([team, slides, note1, note2]).toEqual([teamNameV2(), SLIDES_URL, "", ""]);
+  const [team, slides, globalMap, mindmap, mindmapStatus, note1, note2] = lines[0].split(",");
+  expect([team, slides, mindmap, mindmapStatus, note1, note2]).toEqual([teamNameV2(), SLIDES_URL, "", "", "", ""]);
   expect(globalMap).toMatch(/^https:\/\/.+\/storage\/v1\/object\/sign\/hackathon-mindmaps\//);
 
   // The database refuses the leaderboard to the admin too, before release.
@@ -289,7 +302,7 @@ test("a late pass lets the team submit again", async ({ browser }) => {
   const team = await signIn(browser, fx.lead);
   await team.goto(hackathonUrl());
   await team.getByRole("button", { name: "Update submission", exact: true }).click();
-  await team.getByRole("dialog").getByRole("button", { name: "Submit", exact: true }).click();
+  await submitEntry(team);
   await expect(team.getByText("Submission received.").first()).toBeVisible();
   await expect(team.locator("article", { hasText: teamNameV2() })).toContainText("3 versions");
 

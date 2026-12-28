@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { MILESTONE_TOTAL, TASK_TOTAL } from "./seed";
+import { NO_SERVICE, service, workspace } from "./service";
+
+const svc = service();
 
 /**
- * Signed in as the E2E account (Ada, who owns the seeded project):
- * 5 tasks with 2 done (40%), 2 open milestones, no Mainnet deployment, and
- * 1 open task assigned to her.
+ * Signed in as the E2E account, which owns the seeded project and may be in
+ * others. The totals span all of them, so they are read from the database.
  */
 test.describe("dashboard", () => {
   test.beforeEach(async ({ page }) => {
@@ -13,21 +14,32 @@ test.describe("dashboard", () => {
   });
 
   test("renders four rollup tiles", async ({ page }) => {
+    test.skip(!svc, NO_SERVICE);
+    const { userId, tasks, milestones, deployments } = await workspace(svc!);
+    const done = tasks.filter((t) => t.status === "done").length;
+    const open = milestones.filter((m) => m.status === "proposed" || m.status === "submitted").length;
+    const mine = tasks.filter((t) => t.assignee_id === userId && t.status !== "done").length;
+    const live = new Set(deployments.filter((d) => d.status === "mainnet_live").map((d) => d.project_id)).size;
+
     const tiles = page.locator('[data-slot="stat-tile"]');
     await expect(tiles).toHaveCount(4);
 
     const valueFor = (label: string) =>
       tiles.filter({ hasText: label }).locator('[data-slot="stat-value"]');
 
-    await expect(valueFor("Tasks complete")).toHaveText(`2/${TASK_TOTAL}`);
-    await expect(valueFor("Open milestones")).toHaveText("2");
-    await expect(valueFor("Live on Mainnet")).toHaveText("0");
-    await expect(valueFor("Assigned to me")).toHaveText("1");
+    await expect(valueFor("Tasks complete")).toHaveText(`${done}/${tasks.length}`);
+    await expect(valueFor("Open milestones")).toHaveText(String(open));
+    await expect(valueFor("Live on Mainnet")).toHaveText(String(live));
+    await expect(valueFor("Assigned to me")).toHaveText(String(mine));
   });
 
   test("completion tile reports progress to assistive tech", async ({ page }) => {
+    test.skip(!svc, NO_SERVICE);
+    const { tasks } = await workspace(svc!);
+    const percent = Math.round((tasks.filter((t) => t.status === "done").length / tasks.length) * 100);
+
     const bar = page.getByRole("progressbar", { name: "Tasks complete" });
-    await expect(bar).toHaveAttribute("aria-valuenow", "40");
+    await expect(bar).toHaveAttribute("aria-valuenow", String(percent));
     await expect(bar).toHaveAttribute("aria-valuemin", "0");
     await expect(bar).toHaveAttribute("aria-valuemax", "100");
   });
@@ -54,6 +66,9 @@ test.describe("dashboard", () => {
   });
 
   test("each panel links to its filtered full view", async ({ page }) => {
+    test.skip(!svc, NO_SERVICE);
+    const { milestones } = await workspace(svc!);
+
     // Four panels: my open tasks, awaiting approval, active projects, and the
     // recent proof rollup added for spec §6's "Linked Stellar proof".
     await expect(page.getByRole("link", { name: /^View all/ })).toHaveCount(4);
@@ -66,7 +81,7 @@ test.describe("dashboard", () => {
 
     await expect(page).toHaveURL(/\/milestones\?status=submitted$/);
     await expect(page.locator("text=/Showing .* milestones/")).toContainText(
-      `filtered from ${MILESTONE_TOTAL}`,
+      `filtered from ${milestones.length}`,
     );
   });
 });

@@ -23,7 +23,8 @@ test.describe("authentication", () => {
   for (const path of GUARDED) {
     test(`${path} redirects a signed-out visitor to /login`, async ({ page }) => {
       await page.goto(path);
-      await expect(page).toHaveURL(/\/login$/);
+      // `next` brings them back afterwards. The dashboard is where sign-in goes anyway.
+      await expect(page).toHaveURL(path === "/dashboard" ? "/login" : `/login?next=${encodeURIComponent(path)}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in to qdit");
     });
   }
@@ -159,13 +160,14 @@ test.describe("authentication", () => {
     await expect(page.getByText("Password must be at least 6 characters.")).toBeVisible();
   });
 
-  test("the auth callback rejects an off-origin redirect target", async ({ page }) => {
+  test("the auth callback rejects an off-origin redirect target", async ({ page, baseURL }) => {
     // An open `next` parameter would let a crafted confirmation link bounce a
     // freshly authenticated user to an attacker's page.
     await page.goto("/auth/callback?next=https://example.com/phish");
 
-    await expect(page).not.toHaveURL(/example\.com/);
-    await expect(page).toHaveURL(/localhost|127\.0\.0\.1/);
+    // Locally Next redirects to localhost, whichever loopback name was asked for.
+    const origin = (url: string) => new URL(url).origin.replace("127.0.0.1", "localhost");
+    expect(origin(page.url())).toBe(origin(baseURL!));
   });
 
   /**

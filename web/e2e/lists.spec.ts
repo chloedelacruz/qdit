@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  DEPLOYMENT_CURRENT,
-  DEPLOYMENT_ROWS,
-  MILESTONE_TOTAL,
-  MILESTONES,
-  PROJECT,
-} from "./seed";
+import { DEPLOYMENT_ROWS, MILESTONES, PROJECT } from "./seed";
+import { NO_SERVICE, service, workspace } from "./service";
+
+const svc = service();
+/** `DEFAULT_LIMIT` in src/lib/filters.ts. */
+const PAGE = 25;
+const showing = (total: number) => `Showing ${Math.min(PAGE, total)} of ${total}`;
 
 /**
  * The cross-project list views. These exist so a workspace can be read whole,
@@ -14,23 +14,27 @@ import {
  */
 test.describe("cross-project lists", () => {
   test("all milestones names its project on every row", async ({ page }) => {
+    test.skip(!svc, NO_SERVICE);
+    const { milestones } = await workspace(svc!);
     await page.goto("/milestones");
 
     await expect(page.locator("text=/Showing .* milestones/").first()).toContainText(
-      `Showing ${MILESTONE_TOTAL} of ${MILESTONE_TOTAL}`,
+      showing(milestones.length),
     );
     // Project name is essential context outside a project scope.
-    await expect(page.getByText(PROJECT.name).first()).toBeVisible();
-    await expect(page.getByText(MILESTONES.approved)).toBeVisible();
+    await page.goto(`/milestones?project=${PROJECT.id}`);
+    await expect(page.locator('[data-slot="list-row"]', { hasText: MILESTONES.approved })).toContainText(PROJECT.name);
   });
 
   test("all deployments shows current state per project, not full history", async ({
     page,
   }) => {
+    test.skip(!svc, NO_SERVICE);
+    const { deployments } = await workspace(svc!);
     await page.goto("/deployments");
 
     await expect(page.locator("text=/Showing .* deployments/").first()).toContainText(
-      `Showing ${DEPLOYMENT_CURRENT} of ${DEPLOYMENT_CURRENT}`,
+      showing(new Set(deployments.map((d) => d.project_id)).size),
     );
   });
 

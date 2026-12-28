@@ -131,11 +131,9 @@ export const MILESTONES = {
   submitted: "Testnet deployment",
   proposed: "Dashboard MVP",
 } as const;
-export const MILESTONE_TOTAL = 3;
 
 /** 2 proofs, both testnet; one carries a contract id and tx hash. */
 export const PROOF_TOTAL = 2;
 
-/** 2 deployment rows for the one project, so the cross-project view shows 1. */
+/** 2 deployment rows for the one project. */
 export const DEPLOYMENT_ROWS = 2;
-export const DEPLOYMENT_CURRENT = 1;
