@@ -537,6 +537,71 @@ export type Database = {
         ]
       }
 
+      /** Append-only: written by `record_milestone_batch`, one row per `anchor_batch` transaction. */
+      milestone_batches: {
+        Row: {
+          id: string
+          project_id: string
+          batch_id: string
+          root: string
+          leaf_count: number
+          contract_id: string
+          network: Database['public']['Enums']['stellar_network']
+          tx_hash: string
+          ledger: number
+          signer_address: string
+          created_by: string | null
+          created_at: string
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: [
+          {
+            foreignKeyName: 'milestone_batches_project_id_fkey'
+            columns: ['project_id']
+            isOneToOne: false
+            referencedRelation: 'projects'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'milestone_batches_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'users'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+
+      /** Append-only: one `qdit-inclusion-proof/v2` file per milestone in a batch. */
+      milestone_batch_proofs: {
+        Row: {
+          batch_id: string
+          milestone_id: string
+          project_id: string
+          proof: Json
+          created_at: string
+        }
+        Insert: Record<string, never>
+        Update: Record<string, never>
+        Relationships: [
+          {
+            foreignKeyName: 'milestone_batch_proofs_batch_id_project_id_fkey'
+            columns: ['batch_id', 'project_id']
+            isOneToOne: false
+            referencedRelation: 'milestone_batches'
+            referencedColumns: ['id', 'project_id']
+          },
+          {
+            foreignKeyName: 'milestone_batch_proofs_milestone_id_fkey'
+            columns: ['milestone_id']
+            isOneToOne: false
+            referencedRelation: 'milestones'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+
       milestone_reviews: {
         Row: {
           id: string
@@ -1466,6 +1531,30 @@ export type Database = {
        * caller must not be able to tell those apart.
        */
       public_milestone_proof: {
+        Args: { p_slug: string; p_milestone_id: string }
+        Returns: Json
+      }
+      /**
+       * Stores an anchored batch and one proof file per milestone, or neither.
+       * Raises 23505 when the transaction, or the batch id in this project, is
+       * already stored, and 42501 for a caller who can't contribute.
+       */
+      record_milestone_batch: {
+        Args: {
+          p_project_id: string
+          p_batch_id: string
+          p_root: string
+          p_contract_id: string
+          p_network: Database['public']['Enums']['stellar_network']
+          p_tx_hash: string
+          p_ledger: number
+          p_signer_address: string
+          p_proofs: Json
+        }
+        Returns: string
+      }
+      /** A published milestone's inclusion proof file, or null. For callers with no account. */
+      public_inclusion_proof: {
         Args: { p_slug: string; p_milestone_id: string }
         Returns: Json
       }
