@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { QditLogo } from "@/components/brand/qdit-mark";
+import { BatchProof } from "@/components/batch-proof";
 import { ChainApprovals } from "@/components/chain-approvals";
 import { HashLink } from "@/components/hash-link";
 import { PlannedInDoqtri } from "@/components/planned-in-doqtri";
@@ -12,7 +13,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { readV2Approvals } from "@/lib/chain/v2";
 import { MILESTONE_STATUS } from "@/lib/constants";
 import { readPublicChain } from "@/lib/public-proof-chain";
-import { getPublicProof, type PublicProof } from "@/lib/queries";
+import { getPublicInclusionProof, getPublicProof, type PublicProof } from "@/lib/queries";
 import { NETWORK_LABELS } from "@/lib/stellar";
 
 /**
@@ -109,11 +110,12 @@ export default async function PublicProofPage({
   // milestone: lib/public-proof-chain.ts.
   const docSource = proof.docSource ?? null;
   // A v2 project's roster, threshold and approvals come from its contract.
-  const [read, approvals] = await Promise.all([
+  const [read, approvals, inclusion] = await Promise.all([
     readPublicChain(proof),
     proof.chainVersion === 2 && proof.projectId && proof.contractId
       ? readV2Approvals({ id: proof.projectId, network, contractId: proof.contractId }, proof.milestoneId, currentHash)
       : null,
+    proof.chainVersion === 2 ? getPublicInclusionProof(slug, milestone) : null,
   ]);
   const docCheck = read?.check ?? null;
   const chain = read?.steps ?? null;
@@ -213,6 +215,9 @@ export default async function PublicProofPage({
         </section>
 
         {approvals ? <ChainApprovals approvals={approvals} submittedHash={currentHash} network={network} /> : null}
+        {inclusion ? (
+          <BatchProof file={inclusion} href={`/p/${proof.projectSlug}/${proof.milestoneId}/inclusion-proof`} network={network} />
+        ) : null}
         {chain ? <ProofChain steps={chain} /> : null}
         {docSource && docCheck ? <PlannedInDoqtri source={docSource} check={docCheck} /> : null}
 

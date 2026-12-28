@@ -41,10 +41,12 @@ const stub = vi.hoisted(() => ({
   check: vi.fn(),
   milestone: vi.fn(),
   approvals: vi.fn(),
+  inclusion: vi.fn(),
 }));
 
 vi.mock("@/lib/queries", () => ({
   getPublicProof: async () => stub.proof,
+  getPublicInclusionProof: stub.inclusion,
 }));
 
 // Only the chain read is stubbed; the pure helpers the block uses stay real.
@@ -131,6 +133,7 @@ describe("public milestone page, unlinked", () => {
     expect(stub.check).not.toHaveBeenCalled();
     expect(stub.milestone).not.toHaveBeenCalled();
     expect(stub.approvals).not.toHaveBeenCalled();
+    expect(stub.inclusion).not.toHaveBeenCalled();
   });
 
   it("shows the current proof hash copyable, with no transaction link (D-83)", async () => {
@@ -344,6 +347,28 @@ describe("public milestone page, project on milestone_proof_v2 (QDIT-81)", () =>
       reasons: [],
       ...milestone,
     },
+  });
+
+  it("shows the batch and its proof download, only for a milestone in one (QDIT-93)", async () => {
+    stub.proof = V2;
+    stub.approvals.mockResolvedValue({ ok: false });
+    const render = async () =>
+      renderToStaticMarkup(
+        await PublicProofPage({ params: Promise.resolve({ slug: V2.projectSlug, milestone: V2.milestoneId }) }),
+      );
+    stub.inclusion.mockResolvedValue(null);
+    expect(await render()).not.toContain("batch");
+
+    stub.inclusion.mockResolvedValue({
+      leaf_count: 12,
+      root: "a".repeat(64),
+      anchor: { tx_hash: "b".repeat(64), ledger: 7, timestamp: 1 },
+    });
+    const html = await render();
+    expect(html).toContain(`href="/p/${V2.projectSlug}/${V2.milestoneId}/inclusion-proof"`);
+    expect(html).toContain(`/tx/${"b".repeat(64)}`);
+    expect(html).toContain(">12</dd>");
+    expect(html).toContain("npx @qdit/verify proof");
   });
 
   async function block(answer: V2Approvals): Promise<string> {

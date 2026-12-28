@@ -3,7 +3,9 @@ import Link from "next/link";
 
 import { QditLogo } from "@/components/brand/qdit-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { VerifyProofFile } from "@/components/verify-proof-file";
 import { VerifyTx } from "@/components/verify-tx";
+import { chainConfig } from "@/lib/chain/client";
 
 /**
  * The public "Verify a hash" page.
@@ -54,6 +56,8 @@ export default function VerifyPage() {
         </p>
 
         <VerifyTx />
+        {/* Inclusion proofs exist only on milestone_proof_v2. */}
+        {chainConfig(2) ? <VerifyProofFile /> : null}
 
         <section aria-labelledby="what" className="well mt-6 rounded-xl border border-border p-4">
           <h2 id="what" className="text-xs font-medium tracking-wide text-muted-foreground uppercase">

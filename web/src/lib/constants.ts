@@ -102,6 +102,16 @@ export const MILESTONE_TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> =
   rejected: ["submitted"],
 };
 
+/**
+ * Milestones in one batch anchored from the app. The contract takes 65,536,
+ * but each is read from the chain twice while someone waits; the rest go in
+ * the next batch.
+ */
+export const BATCH_LIMIT = 100;
+
+/** A proof file is about 2 KB: at most 16 hashes, and ids of at most 64 bytes. */
+export const MAX_PROOF_FILE_BYTES = 16 * 1024;
+
 /** Why a project with a linked doqtri plan stays on the v1 contract (QDIT-80). */
 export const DOQTRI_NEEDS_V1 =
   "This project is linked to a doqtri plan, and doqtri can't read team approvals yet.";

@@ -322,6 +322,8 @@ describe("APP_ACCESS matches the guard migration", () => {
       integration_events: "webhook settings and queue",
       integration_settings: "integration settings",
       integration_webhooks: "webhook settings",
+      milestone_batch_proofs: "their proof files",
+      milestone_batches: "milestone batches",
       milestone_reviews: "review notes",
       notifications: "notifications",
       oauth_client_revocations: "which apps you disconnected",

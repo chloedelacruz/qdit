@@ -11,6 +11,7 @@
  * yet" apart from "your filter matched nothing" without a second round trip.
  */
 
+import type { InclusionProofFile } from "@qdit/merkle";
 import {
   TASK_STATUS_ORDER,
   type MemberRole,
@@ -1856,6 +1857,33 @@ export type PublicDocSource = {
 };
 
 /**
+ * A v2 project's milestones that are approved on chain and in no batch yet,
+ * oldest approval first. qdit's record picks them; `prepareMilestoneBatch`
+ * reads each one from the contract before anything is signed.
+ */
+export async function listBatchableMilestones(projectId: string): Promise<{ id: string; title: string }[]> {
+  const supabase = await createClient();
+  const [{ data: approved }, { data: batched, error }] = await Promise.all([
+    supabase
+      .from("milestone_anchors")
+      .select("milestone_id, milestones(title)")
+      .eq("project_id", projectId)
+      .eq("approved_on_chain", true)
+      .order("created_at"),
+    supabase.from("milestone_batch_proofs").select("milestone_id").eq("project_id", projectId),
+  ]);
+  // Without the batched ones, finished milestones would be offered again.
+  if (error) return [];
+
+  const done = new Set(batched.map((row) => row.milestone_id));
+  const waiting = new Map<string, string>();
+  for (const row of (approved ?? []) as unknown as { milestone_id: string; milestones: { title: string } | null }[]) {
+    if (!done.has(row.milestone_id)) waiting.set(row.milestone_id, row.milestones?.title ?? "Untitled");
+  }
+  return Array.from(waiting, ([id, title]) => ({ id, title }));
+}
+
+/**
  * One milestone, as a signed-out visitor sees it.
  *
  * Goes through `public_milestone_proof()` rather than the tables. RLS is
@@ -1902,6 +1930,13 @@ export async function getPublicProof(
       projectId: source.projectId,
     },
   };
+}
+
+/** A published milestone's inclusion proof file, or null: not published, not in a batch, or no such milestone. */
+export async function getPublicInclusionProof(slug: string, milestoneId: string): Promise<InclusionProofFile | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("public_inclusion_proof", { p_slug: slug, p_milestone_id: milestoneId });
+  return error ? null : (data as unknown as InclusionProofFile | null);
 }
 
 /** `publicDocLink()`, or null when `DOQTRI_ORIGIN` is misconfigured (logged). */

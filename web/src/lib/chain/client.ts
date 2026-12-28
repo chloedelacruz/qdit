@@ -132,7 +132,8 @@ export type ChainMethod =
   // Only on milestone_proof_v2.
   | "create_project"
   | "add_member"
-  | "set_threshold";
+  | "set_threshold"
+  | "anchor_batch";
 
 export type BuildRequest = {
   config: ChainConfig;

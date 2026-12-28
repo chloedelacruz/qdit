@@ -19,12 +19,12 @@ import {
 } from "@/lib/milestone-hash";
 import { ACTION_READ_TIMEOUT_MS, getV2Members, readV2Milestone, type V2Role, type V2Target } from "@/lib/chain/v2";
 import { DOQTRI_NEEDS_V1, MILESTONE_OWNER_ONLY, type MilestoneStatus } from "@/lib/constants";
-import { ALREADY_ON_CHAIN } from "@/lib/chain/pending-registration";
+import { INVALID_THRESHOLD, describe, notConfigured, roleProblem } from "@/lib/chain/messages";
 import { isTxHash, isWalletAddress } from "@/lib/stellar";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { createProjectWithId, type ActionState } from "@/lib/actions";
 import { canContribute, getProjectRole } from "@/lib/queries";
-import { PROOF_CHANGED, STALE_DECISION } from "@/lib/anchor-state";
+import { STALE_DECISION } from "@/lib/anchor-state";
 
 /**
  * Anchoring a milestone on chain.
@@ -72,10 +72,6 @@ type Prepared = { ok: true; data: PreparedAnchor } | { ok: false; error: string 
 
 function revalidateAll(): void {
   revalidatePath("/", "layout");
-}
-
-function notConfigured(): string {
-  return "On-chain anchoring is not configured for this deployment.";
 }
 
 /**
@@ -476,8 +472,6 @@ export async function createRegisteredProject(
 /* -------------------------------------------------------------------------- */
 /* The v2 roster                                                              */
 /* -------------------------------------------------------------------------- */
-
-const INVALID_THRESHOLD = "Approvals needed must be at least 1 and no more than the approvers on the chain roster.";
 
 type RosterProject = { ok: true; config: ChainConfig; ownerAddress: string } | { ok: false; error: string };
 
@@ -947,10 +941,6 @@ function v2Target(config: ChainConfig, projectId: string): V2Target {
   return { id: projectId, network: config.network, contractId: config.contractId };
 }
 
-function shortAddress(address: string): string {
-  return `${address.slice(0, 4)}…${address.slice(-4)}`;
-}
-
 /**
  * On v2, submitting needs the Submitter role on the chain roster and deciding
  * needs the Approver role. Checked before the wallet opens so the signer learns
@@ -974,18 +964,8 @@ async function checkV2Role(
     return { ok: false, error: "The chain roster could not be read. Try again in a moment." };
   }
 
-  const role = members.find((member) => member.address === signer)?.role;
-  if (role !== needed) {
-    const holders = members.filter((member) => member.role === needed).map((m) => shortAddress(m.address));
-    const verb = needed === "Submitter" ? "submit" : "approve or reject";
-    const who = holders.length
-      ? `Sign from ${needed === "Submitter" ? "a Submitter" : "an Approver"} on the roster: ${holders.join(", ")}.`
-      : `The roster has no ${needed} yet. The project owner can add one.`;
-    const why = role
-      ? `${shortAddress(signer)} is ${role === "Approver" ? "an Approver" : "a Submitter"} on this project's chain roster and can't ${verb}.`
-      : `${shortAddress(signer)} isn't on this project's chain roster.`;
-    return { ok: false, error: `${why} ${who}` };
-  }
+  const problem = roleProblem(members, signer, needed);
+  if (problem) return { ok: false, error: problem };
 
   if (needed === "Approver") {
     if (current?.approvers.includes(signer)) {
@@ -1117,47 +1097,4 @@ async function readVersion(
 
   if (result.isOk()) return result.unwrap().version;
   throw new Error("The transaction succeeded but the record could not be read back.");
-}
-
-/** Contract errors arrive as thrown objects; surface the useful part. */
-function describe(error: unknown, config?: ChainConfig): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const v2 = config?.version === 2;
-
-  // Codes 1 to 6 share their names with v1, and mostly their meaning.
-  if (message.includes("ProjectExists")) return ALREADY_ON_CHAIN;
-  if (message.includes("ProjectNotFound")) {
-    return "This project is not registered on chain yet.";
-  }
-  if (message.includes("MilestoneNotFound")) {
-    return "This milestone has no proof on chain yet — submit one before approving it.";
-  }
-  if (message.includes("NotAuthorized")) {
-    // On v2 the address is on the roster with the wrong role (NotMember is the other case).
-    return v2
-      ? "That address's role on the chain roster doesn't allow this. Submitting needs a Submitter, approving or rejecting needs an Approver, and roster changes need the project's registering address."
-      : "That address is not the one this project was registered with.";
-  }
-  if (message.includes("InvalidStatus")) {
-    return v2
-      ? "The chain will not accept that now. An approved milestone is final, and only a submitted one can be approved or rejected."
-      : "The chain will not accept that transition — an approved milestone is final.";
-  }
-  if (message.includes("IdTooLong")) return "That identifier is too long for the contract.";
-
-  // v2 only.
-  if (message.includes("NotMember")) {
-    return "That address isn't on this project's chain roster. The project owner can add it.";
-  }
-  if (message.includes("AlreadyApproved")) {
-    return "This address has already approved this version. The next approval has to come from another approver.";
-  }
-  if (message.includes("InvalidThreshold")) return INVALID_THRESHOLD;
-  if (message.includes("MemberLimit")) return "The chain roster is full: it holds 20 members.";
-  if (message.includes("BatchExists")) return "A batch with this id is already anchored for this project.";
-  if (message.includes("ProofMismatch")) return PROOF_CHANGED;
-  if (message.includes("BatchNotFound")) return "No batch is anchored under that id for this project.";
-  if (message.includes("InvalidBatch")) return "A batch must hold at least one milestone and no more than 65,536.";
-
-  return message;
 }
