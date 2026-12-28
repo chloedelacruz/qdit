@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { ChainRoster } from "@/components/chain-roster";
+import { MilestoneBatch } from "@/components/milestone-batch";
 import { ProjectRowActions } from "@/components/entity-row-actions";
 import { HashLink } from "@/components/hash-link";
 import { PageHeader } from "@/components/page-header";
@@ -22,9 +23,11 @@ import { EMPTY_FILTERS } from "@/lib/filters";
 import { ICON } from "@/lib/icons";
 import {
   canAdminister,
+  canContribute,
   getCurrentUserId,
   getProject,
   getProjectRole,
+  listBatchableMilestones,
   listMilestones,
   listPlanDocs,
   listProjectMembers,
@@ -57,7 +60,7 @@ export default async function ProjectOverviewPage({
 
   // Capped deliberately: an overview that grows without bound stops being one.
   const preview = { ...EMPTY_FILTERS, limit: 4 };
-  const [milestones, proofs, planDocs, role, userId, members] = await Promise.all([
+  const [milestones, proofs, planDocs, role, userId, members, batchable] = await Promise.all([
     listMilestones({ projectId: project.id }, preview),
     listProofs({ projectId: project.id }, preview),
     listPlanDocs(project.id),
@@ -65,6 +68,7 @@ export default async function ProjectOverviewPage({
     getCurrentUserId(),
     // For the v2 roster, and to name the owner an unregistered project waits for.
     project.chainRegistration?.version === 1 ? [] : listProjectMembers(project.id),
+    TEAM_APPROVALS && project.chainRegistration?.version === 2 ? listBatchableMilestones(project.id) : [],
   ]);
 
   const registration = project.chainRegistration;
@@ -240,6 +244,9 @@ export default async function ProjectOverviewPage({
                     />
                   </Suspense>
                 </div>
+              ) : null}
+              {TEAM_APPROVALS && registration.version === 2 && canContribute(role) ? (
+                <MilestoneBatch projectId={project.id} network={registration.network} milestones={batchable} />
               ) : null}
             </div>
           ) : null}

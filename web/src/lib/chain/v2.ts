@@ -72,14 +72,22 @@ export type V2MilestoneState = {
  * throws when the contract can't be read.
  */
 export async function readV2Milestone(target: V2Target, milestoneId: string): Promise<V2MilestoneState | null> {
-  const [status, project] = await Promise.all([
-    withTimeout(
-      client(target).get_milestone_status({ project_id: target.id, milestone_id: milestoneId }),
-      ACTION_READ_TIMEOUT_MS,
-    ),
+  const [record, project] = await Promise.all([
+    readV2Record(target, milestoneId),
     getV2Project(target, ACTION_READ_TIMEOUT_MS),
   ]);
-  const { result } = status;
+  return record && { ...record, threshold: project.threshold };
+}
+
+/** `get_milestone_status` alone, uncached. Null when nothing has been submitted; throws when it can't be read. */
+export async function readV2Record(
+  target: V2Target,
+  milestoneId: string,
+): Promise<Omit<V2MilestoneState, "threshold"> | null> {
+  const { result } = await withTimeout(
+    client(target).get_milestone_status({ project_id: target.id, milestone_id: milestoneId }),
+    ACTION_READ_TIMEOUT_MS,
+  );
   // The SDK names a contract error by its doc comment in errors.rs, not by its
   // variant (checked against Testnet, 2026-12-21).
   if (result.isErr() && result.unwrapErr().message === MILESTONE_NOT_FOUND) return null;
@@ -88,8 +96,25 @@ export async function readV2Milestone(target: V2Target, milestoneId: string): Pr
     version: record.version,
     proofHash: Buffer.from(record.proof_hash).toString("hex"),
     approvers: [...record.approvers],
-    threshold: project.threshold,
     approved: record.status.tag === "Approved",
+  };
+}
+
+/** `get_batch`: what the contract stored for a batch. Throws when it can't be read. */
+export async function readV2Batch(
+  target: V2Target,
+  batchId: string,
+): Promise<{ root: Uint8Array; leafCount: number; ledger: number; timestamp: number }> {
+  const { result } = await withTimeout(
+    client(target).get_batch({ project_id: target.id, batch_id: batchId }),
+    ACTION_READ_TIMEOUT_MS,
+  );
+  const batch = result.unwrap();
+  return {
+    root: new Uint8Array(batch.root),
+    leafCount: batch.leaf_count,
+    ledger: batch.ledger,
+    timestamp: Number(batch.timestamp),
   };
 }
 

@@ -88,7 +88,7 @@ export const APP_ACCESS = {
     "Approve or reject milestones, or delete projects or milestones",
     "Change anything about a milestone except a linked milestone's title",
     "Change members, roles or project settings",
-    "See or change tasks, proofs of work, deployments, review notes, your notifications, qdit's log of its requests, its webhook settings and queue, its integration settings, its record of which connections keep a plan linked, its record of which apps you disconnected, or its list of qdit operators",
+    "See or change tasks, proofs of work, deployments, review notes, milestone batches and their proof files, your notifications, qdit's log of its requests, its webhook settings and queue, its integration settings, its record of which connections keep a plan linked, its record of which apps you disconnected, or its list of qdit operators",
     "See your teammates' profiles, who else is in your projects, or who was invited to them",
     "Change qdit's hackathons, or see anything about them beyond the slug, name, dates and state of the listed open and upcoming ones (never hidden, rehearsal or closed ones), or see or change their staff, entries, teams, entry versions, eligibility overrides, late passes, grading queue, grades, finalists, finalist ranks or judges' scores, or read back a hackathon snapshot it sent",
   ],
@@ -143,6 +143,8 @@ export const APP_READ_SCOPE = {
     // (20261025130000_oauth_revocations.sql): set by an operator, not user data.
     "integration_settings",
     "integration_webhooks",
+    "milestone_batch_proofs",
+    "milestone_batches",
     "milestone_reviews",
     "notifications",
     // When the user disconnected each app (20261025130000_oauth_revocations.sql):
