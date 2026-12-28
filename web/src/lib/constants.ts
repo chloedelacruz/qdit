@@ -109,6 +109,9 @@ export const MILESTONE_TRANSITIONS: Record<MilestoneStatus, MilestoneStatus[]> =
  */
 export const BATCH_LIMIT = 100;
 
+/** A proof file is about 2 KB: at most 16 hashes, and ids of at most 64 bytes. */
+export const MAX_PROOF_FILE_BYTES = 16 * 1024;
+
 /** Why a project with a linked doqtri plan stays on the v1 contract (QDIT-80). */
 export const DOQTRI_NEEDS_V1 =
   "This project is linked to a doqtri plan, and doqtri can't read team approvals yet.";
